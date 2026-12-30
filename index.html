@@ -13,7 +13,7 @@
       <div class="container header-inner">
         <div class="logo">T</div>
         <div class="header-text">
-          <h1 id="headerMainTitle">Reimbursement With-in City</h1>
+          <h1 id="headerMainTitle">Reimbursement Within-City</h1>
           <p id="headerSubtitle">TASK / SEAP &middot; Training &amp; Travel Expenditure Claims Portal</p>
         </div>
         <span class="header-tag">● Internal Use Only</span>
@@ -32,6 +32,11 @@
           <span class="nav-segment-icon">🚆</span>
           <span class="nav-segment-text nav-text-full">Outside-City Reimbursement</span>
           <span class="nav-segment-text nav-text-compact">Outside-City</span>
+        </button>
+        <button type="button" class="nav-segment-btn" id="tabFeedbackMatcher" role="tab" aria-selected="false" onclick="switchReimbursementType('feedback-matcher')">
+          <span class="nav-segment-icon">📊</span>
+          <span class="nav-segment-text nav-text-full">Attendance &amp; Feedback</span>
+          <span class="nav-segment-text nav-text-compact">Feedback</span>
         </button>
       </div>
     </div>
@@ -128,8 +133,8 @@
               <td colspan="2" class="sub-cell">
                 <div class="sub-memo-box">
                   <div class="sub-line"><strong>Sub:</strong> Reimbursement of expenditure for an amount of <strong style="color:var(--navy);">Rs. (<span id="tableAmount">0</span>/-)</strong> Reg.</div>
-                  <div class="ref-line"><strong>Ref:</strong> Training Calendar.</div>
-                  <input type="hidden" id="regRef" value="Training Calendar." />
+                  <div class="ref-line"><strong>Ref:</strong> Calendar, Attendance, Feedback, Session Photo.</div>
+                  <input type="hidden" id="regRef" value="Calendar, Attendance, Feedback, Session Photo." />
                 </div>
               </td>
             </tr>
@@ -215,144 +220,184 @@
       <div class="calculator-tip-banner">
         <span class="tip-icon">⚡</span>
         <div>
-          <strong>Smart Travel Calculator:</strong> Enter the number of <strong>KMS</strong> in the table header below to automatically update all dates, or customize individual rows with formulas like <code>8*10</code>, <code>35*10</code>!
+          <strong>Quick Auto-Calculate:</strong> Set <strong>Auto KM</strong> in the Distance header to update all rows at <strong>₹10/KM</strong>, or edit any row's Distance or Travel Amount directly.
         </div>
       </div>
 
       <div class="table-responsive">
-        <table class="travel-table">
-        <thead>
-          <tr>
-            <th style="width:5%;min-width:45px;">S.No.</th>
-            <th style="width:14%;min-width:125px;">📅 Travel Date</th>
-            <th style="width:12%;min-width:105px;">📍 Origin (From)</th>
-            <th style="width:12%;min-width:105px;">🏁 Destination (To)</th>
-            <th style="width:24%;min-width:190px;">
-              <div class="header-kms-container">
-                <span class="header-kms-title">⚡ KMS (Distance &times; Rate)</span>
-                <div class="header-kms-input-row" title="Enter KMS here to automatically apply to all dates">
-                  <label for="headerKmsInput" class="header-kms-label">Auto KMS:</label>
-                  <input type="number" id="headerKmsInput" class="header-kms-field" value="8" min="0" step="any" placeholder="8" title="Enter KMS to automatically apply to all travel dates" />
-                  <span class="header-kms-unit">KM</span>
+        <table class="travel-table" id="withinCityTravelTable">
+          <colgroup>
+            <col style="width:5%;min-width:46px;" />
+            <col style="width:11%;min-width:96px;" />
+            <col style="width:11%;min-width:96px;" />
+            <col style="width:12%;min-width:118px;" />
+            <col style="width:12%;min-width:118px;" />
+            <col style="width:10%;min-width:90px;" />
+            <col style="width:9.5%;min-width:85px;" />
+            <col style="width:9%;min-width:82px;" />
+            <col style="width:7.5%;min-width:70px;" />
+            <col style="width:8%;min-width:78px;" />
+            <col class="no-print" style="width:5%;min-width:52px;" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th rowspan="2">S.No.</th>
+              <th colspan="2">Travel Place</th>
+              <th colspan="2">Training Date</th>
+              <th rowspan="2">
+                <div class="header-kms-container">
+                  <span class="header-kms-title">Distance</span>
+                  <div class="header-kms-input-row" title="Enter KMS here to automatically apply to all rows">
+                    <label for="headerKmsInput" class="header-kms-label">Auto:</label>
+                    <input type="number" id="headerKmsInput" class="header-kms-field" value="8" min="0" step="any" placeholder="8" title="Enter KMS to automatically apply to all travel rows" />
+                    <span class="header-kms-unit">KM</span>
+                  </div>
                 </div>
-              </div>
-            </th>
-            <th style="width:10%;min-width:85px;">🛵 Travel Mode</th>
-            <th style="width:10%;min-width:85px;">🍱 Food / Water</th>
-            <th style="width:9%;min-width:80px;">💰 Row Total</th>
-            <th class="no-print" style="width:4%;min-width:45px;">Action</th>
-          </tr>
-        </thead>
-        <tbody id="travelTableBody">
-          <tr>
-            <td class="travel-sno">1</td>
-            <td><input type="date" value="2026-10-26" class="travel-input" /></td>
-            <td><input type="text" placeholder="Home" class="travel-input" /></td>
-            <td><input type="text" placeholder="College" class="travel-input" /></td>
-            <td><input type="text" placeholder="e.g. 8*10" class="travel-input travel-kms-input" /></td>
-            <td><input type="text" placeholder="Bike" class="travel-input" /></td>
-            <td>
-              <span class="travel-food-static">₹200</span>
-              <input type="hidden" class="travel-food-input" value="200" />
-            </td>
-            <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">280</span></td>
-            <td class="no-print">
-              <button type="button" class="btn-del-row" title="Delete Row" onclick="deleteTravelRow(this)">&times;</button>
-            </td>
-          </tr>
-          <tr>
-            <td class="travel-sno">2</td>
-            <td><input type="date" value="2026-10-26" class="travel-input" /></td>
-            <td><input type="text" placeholder="College" class="travel-input" /></td>
-            <td><input type="text" placeholder="Home" class="travel-input" /></td>
-            <td><input type="text" placeholder="e.g. 8*10" class="travel-input travel-kms-input" /></td>
-            <td><input type="text" placeholder="Bike" class="travel-input" /></td>
-            <td>
-              <span class="travel-food-static zero">₹0</span>
-              <input type="hidden" class="travel-food-input" value="0" />
-            </td>
-            <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">80</span></td>
-            <td class="no-print">
-              <button type="button" class="btn-del-row" title="Delete Row" onclick="deleteTravelRow(this)">&times;</button>
-            </td>
-          </tr>
-          <tr>
-            <td class="travel-sno">3</td>
-            <td><input type="date" value="2026-10-26" class="travel-input" /></td>
-            <td><input type="text" placeholder="Home" class="travel-input" /></td>
-            <td><input type="text" placeholder="College" class="travel-input" /></td>
-            <td><input type="text" placeholder="e.g. 8*10" class="travel-input travel-kms-input" /></td>
-            <td><input type="text" placeholder="Bike" class="travel-input" /></td>
-            <td>
-              <span class="travel-food-static">₹200</span>
-              <input type="hidden" class="travel-food-input" value="200" />
-            </td>
-            <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">280</span></td>
-            <td class="no-print">
-              <button type="button" class="btn-del-row" title="Delete Row" onclick="deleteTravelRow(this)">&times;</button>
-            </td>
-          </tr>
-          <tr>
-            <td class="travel-sno">4</td>
-            <td><input type="date" value="2026-10-26" class="travel-input" /></td>
-            <td><input type="text" placeholder="College" class="travel-input" /></td>
-            <td><input type="text" placeholder="Home" class="travel-input" /></td>
-            <td><input type="text" placeholder="e.g. 8*10" class="travel-input travel-kms-input" /></td>
-            <td><input type="text" placeholder="Bike" class="travel-input" /></td>
-            <td>
-              <span class="travel-food-static zero">₹0</span>
-              <input type="hidden" class="travel-food-input" value="0" />
-            </td>
-            <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">80</span></td>
-            <td class="no-print">
-              <button type="button" class="btn-del-row" title="Delete Row" onclick="deleteTravelRow(this)">&times;</button>
-            </td>
-          </tr>
-          <tr>
-            <td class="travel-sno">5</td>
-            <td><input type="date" value="2026-10-26" class="travel-input" /></td>
-            <td><input type="text" placeholder="Home" class="travel-input" /></td>
-            <td><input type="text" placeholder="College" class="travel-input" /></td>
-            <td><input type="text" placeholder="e.g. 8*10" class="travel-input travel-kms-input" /></td>
-            <td><input type="text" placeholder="Bike" class="travel-input" /></td>
-            <td>
-              <span class="travel-food-static">₹200</span>
-              <input type="hidden" class="travel-food-input" value="200" />
-            </td>
-            <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">280</span></td>
-            <td class="no-print">
-              <button type="button" class="btn-del-row" title="Delete Row" onclick="deleteTravelRow(this)">&times;</button>
-            </td>
-          </tr>
-          <tr>
-            <td class="travel-sno">6</td>
-            <td><input type="date" value="2026-10-26" class="travel-input" /></td>
-            <td><input type="text" placeholder="College" class="travel-input" /></td>
-            <td><input type="text" placeholder="Home" class="travel-input" /></td>
-            <td><input type="text" placeholder="e.g. 8*10" class="travel-input travel-kms-input" /></td>
-            <td><input type="text" placeholder="Bike" class="travel-input" /></td>
-            <td>
-              <span class="travel-food-static zero">₹0</span>
-              <input type="hidden" class="travel-food-input" value="0" />
-            </td>
-            <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">80</span></td>
-            <td class="no-print">
-              <button type="button" class="btn-del-row" title="Delete Row" onclick="deleteTravelRow(this)">&times;</button>
-            </td>
-          </tr>
-        </tbody>
-        <tfoot>
-          <tr class="total-row" style="background:#ffffff;color:#000000;">
-            <td colspan="7" style="background:#ffffff;color:#000000;"><strong>Total Amount: (Rupees One Thousand Eighty Only)</strong></td>
-            <td style="background:#ffffff;color:#000000;"><strong style="color:#000000;">₹1,080</strong></td>
-            <td class="no-print" style="background:#ffffff;color:#000000;"></td>
-          </tr>
-        </tfoot>
-      </table>
+              </th>
+              <th rowspan="2">Mode<br />of<br />Travel</th>
+              <th rowspan="2">Travel<br />Amount</th>
+              <th rowspan="2">Food/<br />Water</th>
+              <th rowspan="2">Total<br />(Rs)</th>
+              <th rowspan="2" class="no-print">Action</th>
+            </tr>
+            <tr>
+              <th>From</th>
+              <th>To</th>
+              <th>From</th>
+              <th>To</th>
+            </tr>
+          </thead>
+          <tbody id="travelTableBody">
+            <tr>
+              <td class="travel-sno" rowspan="2">1</td>
+              <td><input type="text" placeholder="Home" class="travel-input travel-from" /></td>
+              <td><input type="text" placeholder="College" class="travel-input travel-to" /></td>
+              <td><input type="date" value="2026-10-26" class="travel-input travel-date-from" /></td>
+              <td><input type="date" value="2026-10-26" class="travel-input travel-date-to" /></td>
+              <td><input type="text" value="8 KM" placeholder="8 KM" class="travel-input travel-distance-input" /></td>
+              <td><input type="text" placeholder="Bike" list="travelModeOptions" class="travel-input travel-mode" /></td>
+              <td><input type="number" min="0" step="any" value="80" class="travel-input travel-amount-input" /></td>
+              <td>
+                <span class="travel-food-static">₹200</span>
+                <input type="hidden" class="travel-food-input" value="200" />
+              </td>
+              <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">280</span></td>
+              <td class="no-print">
+                <button type="button" class="btn-del-row" title="Delete Row" onclick="deleteTravelRow(this)">&times;</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="text" placeholder="College" class="travel-input travel-from" /></td>
+              <td><input type="text" placeholder="Home" class="travel-input travel-to" /></td>
+              <td><input type="date" value="2026-10-26" class="travel-input travel-date-from" /></td>
+              <td><input type="date" value="2026-10-26" class="travel-input travel-date-to" /></td>
+              <td><input type="text" value="8 KM" placeholder="8 KM" class="travel-input travel-distance-input" /></td>
+              <td><input type="text" placeholder="Bike" list="travelModeOptions" class="travel-input travel-mode" /></td>
+              <td><input type="number" min="0" step="any" value="80" class="travel-input travel-amount-input" /></td>
+              <td>
+                <span class="travel-food-static zero">₹0</span>
+                <input type="hidden" class="travel-food-input" value="0" />
+              </td>
+              <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">80</span></td>
+              <td class="no-print">
+                <button type="button" class="btn-del-row" title="Delete Row" onclick="deleteTravelRow(this)">&times;</button>
+              </td>
+            </tr>
+            <tr>
+              <td class="travel-sno" rowspan="2">2</td>
+              <td><input type="text" placeholder="Home" class="travel-input travel-from" /></td>
+              <td><input type="text" placeholder="College" class="travel-input travel-to" /></td>
+              <td><input type="date" value="2026-10-26" class="travel-input travel-date-from" /></td>
+              <td><input type="date" value="2026-10-26" class="travel-input travel-date-to" /></td>
+              <td><input type="text" value="8 KM" placeholder="8 KM" class="travel-input travel-distance-input" /></td>
+              <td><input type="text" placeholder="Bike" list="travelModeOptions" class="travel-input travel-mode" /></td>
+              <td><input type="number" min="0" step="any" value="80" class="travel-input travel-amount-input" /></td>
+              <td>
+                <span class="travel-food-static">₹200</span>
+                <input type="hidden" class="travel-food-input" value="200" />
+              </td>
+              <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">280</span></td>
+              <td class="no-print">
+                <button type="button" class="btn-del-row" title="Delete Row" onclick="deleteTravelRow(this)">&times;</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="text" placeholder="College" class="travel-input travel-from" /></td>
+              <td><input type="text" placeholder="Home" class="travel-input travel-to" /></td>
+              <td><input type="date" value="2026-10-26" class="travel-input travel-date-from" /></td>
+              <td><input type="date" value="2026-10-26" class="travel-input travel-date-to" /></td>
+              <td><input type="text" value="8 KM" placeholder="8 KM" class="travel-input travel-distance-input" /></td>
+              <td><input type="text" placeholder="Bike" list="travelModeOptions" class="travel-input travel-mode" /></td>
+              <td><input type="number" min="0" step="any" value="80" class="travel-input travel-amount-input" /></td>
+              <td>
+                <span class="travel-food-static zero">₹0</span>
+                <input type="hidden" class="travel-food-input" value="0" />
+              </td>
+              <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">80</span></td>
+              <td class="no-print">
+                <button type="button" class="btn-del-row" title="Delete Row" onclick="deleteTravelRow(this)">&times;</button>
+              </td>
+            </tr>
+            <tr>
+              <td class="travel-sno" rowspan="2">3</td>
+              <td><input type="text" placeholder="Home" class="travel-input travel-from" /></td>
+              <td><input type="text" placeholder="College" class="travel-input travel-to" /></td>
+              <td><input type="date" value="2026-10-26" class="travel-input travel-date-from" /></td>
+              <td><input type="date" value="2026-10-26" class="travel-input travel-date-to" /></td>
+              <td><input type="text" value="8 KM" placeholder="8 KM" class="travel-input travel-distance-input" /></td>
+              <td><input type="text" placeholder="Bike" list="travelModeOptions" class="travel-input travel-mode" /></td>
+              <td><input type="number" min="0" step="any" value="80" class="travel-input travel-amount-input" /></td>
+              <td>
+                <span class="travel-food-static">₹200</span>
+                <input type="hidden" class="travel-food-input" value="200" />
+              </td>
+              <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">280</span></td>
+              <td class="no-print">
+                <button type="button" class="btn-del-row" title="Delete Row" onclick="deleteTravelRow(this)">&times;</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="text" placeholder="College" class="travel-input travel-from" /></td>
+              <td><input type="text" placeholder="Home" class="travel-input travel-to" /></td>
+              <td><input type="date" value="2026-10-26" class="travel-input travel-date-from" /></td>
+              <td><input type="date" value="2026-10-26" class="travel-input travel-date-to" /></td>
+              <td><input type="text" value="8 KM" placeholder="8 KM" class="travel-input travel-distance-input" /></td>
+              <td><input type="text" placeholder="Bike" list="travelModeOptions" class="travel-input travel-mode" /></td>
+              <td><input type="number" min="0" step="any" value="80" class="travel-input travel-amount-input" /></td>
+              <td>
+                <span class="travel-food-static zero">₹0</span>
+                <input type="hidden" class="travel-food-input" value="0" />
+              </td>
+              <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">80</span></td>
+              <td class="no-print">
+                <button type="button" class="btn-del-row" title="Delete Row" onclick="deleteTravelRow(this)">&times;</button>
+              </td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr class="total-row" style="background:#ffffff;color:#000000;">
+              <td colspan="5" style="background:#ffffff;color:#000000;text-align:center;"><strong>Total</strong></td>
+              <td id="travelTotalDistance" style="background:#ffffff;color:#000000;"><strong>48 KM</strong></td>
+              <td style="background:#ffffff;color:#000000;"></td>
+              <td id="travelTotalAmount" style="background:#ffffff;color:#000000;"><strong>₹480</strong></td>
+              <td id="travelTotalFood" style="background:#ffffff;color:#000000;"><strong>₹600</strong></td>
+              <td id="travelGrandTotal" style="background:#ffffff;color:#000000;"><strong style="color:#000000;">₹1,080</strong></td>
+              <td class="no-print" style="background:#ffffff;color:#000000;"></td>
+            </tr>
+          </tfoot>
+        </table>
       </div>
       <div class="table-scroll-hint no-print">
         <span>&larr; Scroll horizontally to view all travel columns &rarr;</span>
       </div>
+      <datalist id="travelModeOptions">
+        <option value="Bike"></option>
+        <option value="Auto"></option>
+        <option value="Bus"></option>
+        <option value="Car"></option>
+        <option value="Metro"></option>
+        <option value="Train"></option>
+      </datalist>
     </section>
 
     <!-- ============ REIMBURSEMENT NARRATIVE ============ -->
@@ -589,8 +634,8 @@
                 <td colspan="2" class="sub-cell">
                   <div class="sub-memo-box">
                     <div class="sub-line"><strong>Sub:</strong> Reimbursement of expenditure for an amount of <strong style="color:var(--navy);">Rs. (<span id="outsideTableAmount">0</span>/-)</strong> Reg.</div>
-                    <div class="ref-line"><strong>Ref:</strong> Training Calendar.</div>
-                    <input type="hidden" id="outsideRegRef" value="Training Calendar." />
+                    <div class="ref-line"><strong>Ref:</strong> Calendar, Attendance, Feedback, Session Photo.</div>
+                    <input type="hidden" id="outsideRegRef" value="Calendar, Attendance, Feedback, Session Photo." />
                   </div>
                 </td>
               </tr>
@@ -828,6 +873,138 @@
     </div>
     <!-- ============ END VIEW 2 ============ -->
 
+    <!-- ================================================================= -->
+    <!-- ============ VIEW 3: ATTENDANCE & FEEDBACK MATCHER ============== -->
+    <!-- ================================================================= -->
+    <div id="viewFeedbackMatcher" class="reimburse-view" style="display:none;">
+      <div class="page-head">
+        <div class="page-head-title-row">
+          <h2>Attendance &amp; Feedback Rating Matcher</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-ghost btn-sm" id="fmLoadSampleBtn">🧪 Load Sample Data</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="fmClearBtn">Clear</button>
+          </div>
+        </div>
+        <p class="page-head-desc">
+          Upload or paste your <strong>Attendance Sheet</strong> and shuffled <strong>Feedback Form</strong> responses — automatically matches every student and adds a rating column (e.g. <strong>4/5</strong>) in the <strong>exact Attendance order</strong>.
+        </p>
+      </div>
+
+      <!-- Step 1: Upload / Paste Both Sheets -->
+      <div class="fm-input-grid">
+        <section class="card fm-card">
+          <h3 class="card-title" style="margin:0 0 6px;border:none;padding:0;">1A &middot; Attendance Sheet</h3>
+          <p class="fm-sub">Row order will be preserved exactly as uploaded or pasted.</p>
+          <label class="fm-file-btn" for="fmAttFile">
+            <span>📁 Upload Excel / CSV</span>
+            <span class="fm-file-hint">.xlsx, .xls, .csv</span>
+            <input type="file" id="fmAttFile" accept=".xlsx,.xls,.csv,.tsv,.txt,.ods" hidden />
+          </label>
+          <div class="fm-or">or paste directly from Excel / Google Sheets</div>
+          <textarea id="fmAttPaste" class="fm-textarea" rows="5" placeholder="Paste rows with header (e.g. Roll No, Student Name, Email...)"></textarea>
+          <div id="fmAttStatus" class="fm-status">No attendance data loaded yet</div>
+        </section>
+
+        <section class="card fm-card">
+          <h3 class="card-title" style="margin:0 0 6px;border:none;padding:0;">1B &middot; Feedback Form Sheet</h3>
+          <p class="fm-sub">Can be in any order — matched automatically by ID, Email, Phone, or Name.</p>
+          <label class="fm-file-btn" for="fmFbFile">
+            <span>📁 Upload Excel / CSV</span>
+            <span class="fm-file-hint">.xlsx, .xls, .csv</span>
+            <input type="file" id="fmFbFile" accept=".xlsx,.xls,.csv,.tsv,.txt,.ods" hidden />
+          </label>
+          <div class="fm-or">or paste directly from Excel / Google Sheets</div>
+          <textarea id="fmFbPaste" class="fm-textarea" rows="5" placeholder="Paste feedback responses with header (e.g. Timestamp, Roll No, Name, Overall Rating...)"></textarea>
+          <div id="fmFbStatus" class="fm-status">No feedback data loaded yet</div>
+        </section>
+      </div>
+
+      <!-- Step 2: Matching Options -->
+      <section class="card" id="fmSettingsCard" hidden>
+        <h3 class="card-title" style="margin:0 0 12px;border:none;padding:0;">2 &middot; Match Settings (Auto-Detected)</h3>
+        <div class="fm-settings-grid">
+          <div class="fm-field">
+            <label for="fmAttMatchCol">Attendance Match Column</label>
+            <select id="fmAttMatchCol" class="clean-input"></select>
+          </div>
+          <div class="fm-field">
+            <label for="fmFbMatchCol">Feedback Match Column</label>
+            <select id="fmFbMatchCol" class="clean-input"></select>
+          </div>
+          <div class="fm-field">
+            <label for="fmRatingScale">Rating Format</label>
+            <select id="fmRatingScale" class="clean-input">
+              <option value="5" selected>Out of 5 (e.g. 4.5/5)</option>
+              <option value="10">Out of 10 (e.g. 8.5/10)</option>
+              <option value="raw">Keep raw average</option>
+            </select>
+          </div>
+          <div class="fm-field">
+            <label for="fmNewColName">New Column Name</label>
+            <input type="text" id="fmNewColName" class="clean-input" value="Feedback Rating" />
+          </div>
+          <div class="fm-field">
+            <label for="fmMissingText">If Feedback Missing</label>
+            <select id="fmMissingText" class="clean-input">
+              <option value="Not Submitted" selected>Not Submitted</option>
+              <option value="N/A">N/A</option>
+              <option value="">Leave blank</option>
+            </select>
+          </div>
+          <div class="fm-field fm-field-wide">
+            <div class="fm-rating-cols-head">
+              <label>Feedback Rating Columns to Average (Auto-Detected)</label>
+              <div class="fm-rating-cols-actions">
+                <button type="button" class="fm-link-btn" id="fmSelectAllRatingCols">Select All</button>
+                <button type="button" class="fm-link-btn" id="fmClearRatingCols">Clear</button>
+              </div>
+            </div>
+            <div id="fmFbRatingColsWrap" class="fm-rating-cols-wrap"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 3: Merged Result -->
+      <section class="card" id="fmResultCard" hidden>
+        <div class="card-header-flex" style="margin-bottom:14px;">
+          <div>
+            <h3 class="card-title" style="margin:0;border:none;padding:0;">3 &middot; Merged Attendance with Ratings</h3>
+            <p class="fm-sub" style="margin:3px 0 0;">Exact Attendance order preserved. You can click any rating cell to adjust it manually.</p>
+          </div>
+          <div class="fm-filter-group">
+            <button type="button" class="fm-filter-btn active" data-filter="all">All</button>
+            <button type="button" class="fm-filter-btn" data-filter="matched">Matched</button>
+            <button type="button" class="fm-filter-btn" data-filter="missing">Missing</button>
+          </div>
+        </div>
+
+        <div class="fm-stats-grid">
+          <div class="fm-stat"><span>Total Students</span><strong id="fmStatTotal">0</strong></div>
+          <div class="fm-stat ok"><span>Matched</span><strong id="fmStatMatched">0</strong></div>
+          <div class="fm-stat warn"><span>Missing</span><strong id="fmStatMissing">0</strong></div>
+          <div class="fm-stat info"><span>Average Rating</span><strong id="fmStatAvg">&mdash;</strong></div>
+        </div>
+
+        <div class="fm-actions-bar">
+          <button type="button" class="btn btn-primary btn-sm" id="fmCopyRatingsBtn">📋 Copy Rating Column (Ctrl+V)</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="fmCopyTableBtn">📄 Copy Full Table</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="fmDownloadXlsxBtn">⬇️ Download Excel (.xlsx)</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="fmDownloadCsvBtn">⬇️ Download CSV</button>
+        </div>
+
+        <div class="table-responsive">
+          <table class="fm-table" id="fmResultTable">
+            <thead id="fmResultHead"></thead>
+            <tbody id="fmResultBody"></tbody>
+            <tfoot id="fmResultFoot"></tfoot>
+          </table>
+        </div>
+      </section>
+
+      <div id="fmToast" class="fm-toast" role="status" aria-live="polite"></div>
+    </div>
+    <!-- ============ END VIEW 3: ATTENDANCE & FEEDBACK ============ -->
+
   </main>
 
   <footer class="site-footer">
@@ -916,39 +1093,45 @@
             </tbody>
           </table>
 
-          <div id="pdfNarrativeRefBlock" style="border:none;padding-top:0px;margin-top:2px;">
+          <div id="pdfNarrativeRefBlock" style="border:none;padding-top:0px;margin-top:16px;">
             <p style="font-size:16px;margin:1px 0;"><strong>Sub:</strong> Reimbursement of expenditure for an amount of <strong>Rs. (<span id="pdfAmount">1,080</span>/-) Reg.</strong></p>
-            <p style="font-size:16px;margin:1px 0;"><strong>Ref:</strong> <span id="pdfRegRef">Training Calendar.</span></p>
+            <p style="font-size:16px;margin:1px 0;"><strong>Ref:</strong> <span id="pdfRegRef">Calendar, Attendance, Feedback, Session Photo.</span></p>
             <p style="font-size:16px;margin:1px 0;text-align:center;letter-spacing:4px;">*****</p>
             <p style="font-size:16px;text-align:justify;margin:4px 2px 4px 12px;line-height:1.45;text-indent:48px;">As per the reference and subject cited above, a training was scheduled at the below mentioned colleges / Regional Center.</p>
           </div>
         </div>
 
-      <table id="pdfTravelTable" style="width:100%;border-collapse:collapse;margin-top:4px;margin-bottom:32px;font-size:16px;border:1px solid #444;">
+      <table id="pdfTravelTable" style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:4px;margin-bottom:32px;font-size:12px;border:1px solid #444;background:#ffffff;">
         <thead>
-          <tr style="background:#ffffff;color:#000000;">
-            <th style="padding:2.5px 3px;border:1px solid #444;text-align:center;background:#ffffff;color:#000000;font-size:16px;width:6%;">S.No.</th>
-            <th style="padding:2.5px 3px;border:1px solid #444;text-align:center;background:#ffffff;color:#000000;font-size:16px;width:13%;">Travel Date</th>
-            <th style="padding:2.5px 3px;border:1px solid #444;text-align:center;background:#ffffff;color:#000000;font-size:16px;width:11%;">From</th>
-            <th style="padding:2.5px 3px;border:1px solid #444;text-align:center;background:#ffffff;color:#000000;font-size:16px;width:11%;">To</th>
-            <th style="padding:2.5px 3px;border:1px solid #444;text-align:center;background:#ffffff;color:#000000;font-size:16px;width:27%;">KMS</th>
-            <th style="padding:2.5px 3px;border:1px solid #444;text-align:center;background:#ffffff;color:#000000;font-size:16px;width:10%;">Mode</th>
-            <th style="padding:2.5px 3px;border:1px solid #444;text-align:center;background:#ffffff;color:#000000;font-size:16px;width:11%;">Food/Water</th>
-            <th style="padding:2.5px 3px;border:1px solid #444;text-align:center;background:#ffffff;color:#000000;font-size:16px;width:11%;">Total</th>
+          <tr style="background:transparent;color:#000000;">
+            <th rowspan="2" style="padding:3px 2px;border:1px solid #444;text-align:center;vertical-align:middle;background:transparent;color:#000000;font-size:12px;width:6%;line-height:1.2;">S.No.</th>
+            <th colspan="2" style="padding:3px 2px;border:1px solid #444;text-align:center;vertical-align:middle;background:transparent;color:#000000;font-size:12px;width:22%;line-height:1.2;">Travel Place</th>
+            <th colspan="2" style="padding:3px 2px;border:1px solid #444;text-align:center;vertical-align:middle;background:transparent;color:#000000;font-size:12px;width:24%;line-height:1.2;">Training Date</th>
+            <th rowspan="2" style="padding:3px 2px;border:1px solid #444;text-align:center;vertical-align:middle;background:transparent;color:#000000;font-size:12px;width:10%;line-height:1.2;">Distance</th>
+            <th rowspan="2" style="padding:3px 2px;border:1px solid #444;text-align:center;vertical-align:middle;background:transparent;color:#000000;font-size:12px;width:9.5%;line-height:1.2;">Mode<br />of<br />Travel</th>
+            <th rowspan="2" style="padding:3px 2px;border:1px solid #444;text-align:center;vertical-align:middle;background:transparent;color:#000000;font-size:12px;width:10%;line-height:1.2;">Travel<br />Amount</th>
+            <th rowspan="2" style="padding:3px 2px;border:1px solid #444;text-align:center;vertical-align:middle;background:transparent;color:#000000;font-size:12px;width:8.5%;line-height:1.2;">Food/<br />Water</th>
+            <th rowspan="2" style="padding:3px 2px;border:1px solid #444;text-align:center;vertical-align:middle;background:transparent;color:#000000;font-size:12px;width:10%;line-height:1.2;">Total<br />(Rs)</th>
+          </tr>
+          <tr style="background:transparent;color:#000000;">
+            <th style="padding:2.5px 2px;border:1px solid #444;text-align:center;vertical-align:middle;background:transparent;color:#000000;font-size:11.5px;width:11%;">From</th>
+            <th style="padding:2.5px 2px;border:1px solid #444;text-align:center;vertical-align:middle;background:transparent;color:#000000;font-size:11.5px;width:11%;">To</th>
+            <th style="padding:2.5px 2px;border:1px solid #444;text-align:center;vertical-align:middle;background:transparent;color:#000000;font-size:11.5px;width:12%;">From</th>
+            <th style="padding:2.5px 2px;border:1px solid #444;text-align:center;vertical-align:middle;background:transparent;color:#000000;font-size:11.5px;width:12%;">To</th>
           </tr>
         </thead>
         <tbody id="pdfTravelBody">
-          <tr><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">1</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">24-10-2026</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">Home</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">College</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">8KM * ₹10 = ₹80</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">Bike</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹200</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹280</td></tr>
-          <tr><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">2</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">24-10-2026</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">College</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">Home</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">8KM * ₹10 = ₹80</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">Bike</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹0</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹80</td></tr>
-          <tr><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">3</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">24-10-2026</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">Home</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">College</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">8KM * ₹10 = ₹80</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">Bike</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹200</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹280</td></tr>
-          <tr><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">4</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">24-10-2026</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">College</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">Home</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">8KM * ₹10 = ₹80</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">Bike</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹0</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹80</td></tr>
-          <tr><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">5</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">24-10-2026</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">Home</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">College</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">8KM * ₹10 = ₹80</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">Bike</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹200</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹280</td></tr>
-          <tr><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">6</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">24-10-2026</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">College</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">Home</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">8KM * ₹10 = ₹80</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">Bike</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹0</td><td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹80</td></tr>
+          <tr><td rowspan="2" style="padding:2.5px 2px;border:1px solid #444;text-align:center;vertical-align:middle;font-size:12px;">1</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">Home</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">College</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">24-10-2026</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">24-10-2026</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">8 KM</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">Bike</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">₹80</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">₹200</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">₹280</td></tr>
+          <tr><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">College</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">Home</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">24-10-2026</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">24-10-2026</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">8 KM</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">Bike</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">₹80</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">₹0</td><td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">₹80</td></tr>
         </tbody>
         <tfoot id="pdfTravelFoot">
-          <tr style="background:#ffffff;color:#000000;font-weight:bold;">
-            <td colspan="7" style="padding:3px 6px;border:1px solid #444;text-align:left;background:#ffffff;color:#000000;font-size:16px;">Total Amount: (<span id="pdfTravelTotalWords">Rupees One Thousand Eighty Only</span>)</td>
-            <td id="pdfTravelTotalNum" style="padding:3px 3px;border:1px solid #444;text-align:center;background:#ffffff;color:#000000;font-size:16px;">₹1,080</td>
+          <tr style="background:transparent;color:#000000;font-weight:bold;">
+            <td colspan="5" style="padding:3px 6px;border:1px solid #444;text-align:center;background:transparent;color:#000000;font-size:12px;">Total</td>
+            <td id="pdfTravelTotalDistance" style="padding:3px 2px;border:1px solid #444;text-align:center;background:transparent;color:#000000;font-size:12px;">48 KM</td>
+            <td style="padding:3px 2px;border:1px solid #444;text-align:center;background:transparent;color:#000000;font-size:12px;"></td>
+            <td id="pdfTravelTotalAmount" style="padding:3px 2px;border:1px solid #444;text-align:center;background:transparent;color:#000000;font-size:12px;">₹480</td>
+            <td id="pdfTravelTotalFood" style="padding:3px 2px;border:1px solid #444;text-align:center;background:transparent;color:#000000;font-size:12px;">₹600</td>
+            <td id="pdfTravelTotalNum" style="padding:3px 2px;border:1px solid #444;text-align:center;background:transparent;color:#000000;font-size:12px;">₹1,080</td>
           </tr>
         </tfoot>
       </table>
@@ -1022,6 +1205,47 @@
           </div>
         </div>
       </div>
+
+    <!-- ============ PAGE 3: NOTE FILE (From Note-file.docx) ============ -->
+    <div id="pdfPage3" style="width:190mm;min-height:265mm;background:#ffffff;color:#000000;font-family:Calibri,Arial,sans-serif;padding:18mm 14mm 16mm 14mm;box-sizing:border-box;font-size:15px;line-height:1.55;">
+      <div style="text-align:center;font-size:18px;font-weight:bold;margin:0 0 24mm 0;">Note File</div>
+
+      <table style="width:100%;border-collapse:collapse;border:none;margin:0 0 20mm 0;">
+        <tr>
+          <td style="border:none;padding:0;text-align:left;font-weight:bold;font-size:15px;">TASK\TA</td>
+          <td style="border:none;padding:0;text-align:right;font-weight:bold;font-size:15px;">Date: <span id="pdfNoteDate">30/12/2026</span></td>
+        </tr>
+      </table>
+
+      <p style="margin:0 0 12px 0;font-size:15px;line-height:1.5;"><strong>Sub:</strong> Reimbursement of travel and food expenditure for an amount of <strong>Rs:<span id="pdfNoteAmount">1,080</span>/-</strong> spent by <span id="pdfNoteTrainer">Ashok Kumar Naik Guguloth</span></p>
+
+      <p style="margin:0 0 10px 0;font-size:15px;line-height:1.5;"><strong>Ref:</strong> <span id="pdfNoteRef">Calendar, Attendance, Feedback, Session Photo.</span></p>
+
+      <p style="text-align:center;margin:10px 0 14px 0;font-size:15px;letter-spacing:4px;">*****</p>
+
+      <p style="margin:0 0 18px 0;font-size:15px;line-height:1.6;text-indent:48px;text-align:justify;">As per the reference and subject cited above, an official training was scheduled from <span id="pdfNoteStartDate">30/12/2026</span> to <span id="pdfNoteEndDate">30/12/2026</span>.</p>
+
+      <p style="margin:0 0 18px 0;font-size:15px;line-height:1.6;text-indent:48px;text-align:justify;">In this regard the trainer <span id="pdfNoteTrainer2">Ashok Kumar Naik Guguloth</span> travelled from <strong><span id="pdfNotePlace">Home</span></strong> to <strong><span id="pdfNoteCollege">RC Khammam</span></strong> from <span id="pdfNoteStartDate2">30/12/2026</span> to <span id="pdfNoteEndDate2">30/12/2026</span>. Travel and food expenses met from his personal fund.</p>
+
+      <p style="margin:0 0 18px 0;font-size:15px;line-height:1.6;text-indent:48px;text-align:justify;">Hence, I request you to reimburse the travel and food expenditure for an amount of Rs.<span id="pdfNoteAmount2">1,080</span>/- (<span id="pdfNoteWords">One Thousand Eighty only</span>).</p>
+
+      <p style="margin:0 0 18px 0;font-size:15px;line-height:1.6;text-indent:48px;text-align:justify;">Submitted for approval if agreed the same amount mentioned above, the amount may be transferred to <span id="pdfNoteTrainer3">Ashok Kumar Naik Guguloth</span> (Emp Id: <span id="pdfNoteEmpId">6374</span>).</p>
+
+      <p style="margin:0 0 12mm 0;font-size:15px;line-height:1.6;text-indent:48px;">Submitted for kind approval.</p>
+
+      <table style="width:100%;border-collapse:collapse;table-layout:fixed;border:none;font-size:15px;">
+        <tr>
+          <td style="width:33.33%;height:auto;vertical-align:bottom;text-align:left;border:none;padding:0;"><strong>Initiator</strong></td>
+          <td style="width:33.33%;height:auto;vertical-align:bottom;text-align:center;border:none;padding:0;"><strong>Supervisor</strong></td>
+          <td style="width:33.33%;height:auto;vertical-align:bottom;text-align:right;border:none;padding:0;"><strong>Manager Accounts</strong></td>
+        </tr>
+        <tr>
+          <td style="width:33.33%;height:32mm;vertical-align:bottom;text-align:left;border:none;padding:0;"><strong>COO / Director HR &amp; A</strong></td>
+          <td style="width:33.33%;height:32mm;vertical-align:bottom;text-align:center;border:none;padding:0;"></td>
+          <td style="width:33.33%;height:32mm;vertical-align:bottom;text-align:right;border:none;padding:0;padding-right:22px;"><strong>CEO</strong></td>
+        </tr>
+      </table>
+    </div>
     </div>
   </div>
 
@@ -1074,9 +1298,9 @@
             </tbody>
           </table>
 
-          <div id="pdfOutsideNarrativeRefBlock" style="border:none;padding-top:0px;margin-top:2px;">
+          <div id="pdfOutsideNarrativeRefBlock" style="border:none;padding-top:0px;margin-top:16px;">
             <p style="font-size:16px;margin:1px 0;"><strong>Sub:</strong> Reimbursement of expenditure for an amount of <strong>Rs. (<span id="pdfOutsideAmount">2,700</span>/-) Reg.</strong></p>
-            <p style="font-size:16px;margin:1px 0;"><strong>Ref:</strong> <span id="pdfOutsideRegRef">Training Calendar.</span></p>
+            <p style="font-size:16px;margin:1px 0;"><strong>Ref:</strong> <span id="pdfOutsideRegRef">Calendar, Attendance, Feedback, Session Photo.</span></p>
             <p style="font-size:16px;margin:1px 0;text-align:center;letter-spacing:4px;">*****</p>
             <p style="font-size:16px;text-align:justify;margin:4px 2px 4px 12px;line-height:1.45;text-indent:48px;">As per the reference and subject cited above, a training was scheduled at the below mentioned colleges / Regional Center.</p>
           </div>
@@ -1165,6 +1389,47 @@
           </div>
         </div>
       </div>
+
+      <!-- ============ PAGE 3: NOTE FILE (From Note-file.docx) ============ -->
+      <div id="pdfOutsidePage3" style="width:190mm;min-height:265mm;background:#ffffff;color:#000000;font-family:Calibri,Arial,sans-serif;padding:18mm 14mm 16mm 14mm;box-sizing:border-box;font-size:15px;line-height:1.55;">
+        <div style="text-align:center;font-size:18px;font-weight:bold;margin:0 0 24mm 0;">Note File</div>
+
+        <table style="width:100%;border-collapse:collapse;border:none;margin:0 0 20mm 0;">
+          <tr>
+            <td style="border:none;padding:0;text-align:left;font-weight:bold;font-size:15px;">TASK\TA</td>
+            <td style="border:none;padding:0;text-align:right;font-weight:bold;font-size:15px;">Date: <span id="pdfOutsideNoteDate">30/12/2026</span></td>
+          </tr>
+        </table>
+
+        <p style="margin:0 0 12px 0;font-size:15px;line-height:1.5;"><strong>Sub:</strong> Reimbursement of travel and food expenditure for an amount of <strong>Rs:<span id="pdfOutsideNoteAmount">2,700</span>/-</strong> spent by <span id="pdfOutsideNoteTrainer">Ashok Kumar Naik Guguloth</span></p>
+
+        <p style="margin:0 0 10px 0;font-size:15px;line-height:1.5;"><strong>Ref:</strong> <span id="pdfOutsideNoteRef">Calendar, Attendance, Feedback, Session Photo.</span></p>
+
+        <p style="text-align:center;margin:10px 0 14px 0;font-size:15px;letter-spacing:4px;">*****</p>
+
+        <p style="margin:0 0 18px 0;font-size:15px;line-height:1.6;text-indent:48px;text-align:justify;">As per the reference and subject cited above, an official training was scheduled from <span id="pdfOutsideNoteStartDate">30/12/2026</span> to <span id="pdfOutsideNoteEndDate">30/12/2026</span>.</p>
+
+        <p style="margin:0 0 18px 0;font-size:15px;line-height:1.6;text-indent:48px;text-align:justify;">In this regard the trainer <span id="pdfOutsideNoteTrainer2">Ashok Kumar Naik Guguloth</span> travelled from <strong><span id="pdfOutsideNotePlace">Hyderabad</span></strong> to <strong><span id="pdfOutsideNoteCollege">Govt Degree College, Warangal</span></strong> from <span id="pdfOutsideNoteStartDate2">30/12/2026</span> to <span id="pdfOutsideNoteEndDate2">30/12/2026</span>. Travel and food expenses met from his personal fund.</p>
+
+        <p style="margin:0 0 18px 0;font-size:15px;line-height:1.6;text-indent:48px;text-align:justify;">Hence, I request you to reimburse the travel and food expenditure for an amount of Rs.<span id="pdfOutsideNoteAmount2">2,700</span>/- (<span id="pdfOutsideNoteWords">Two Thousand Seven Hundred only</span>).</p>
+
+        <p style="margin:0 0 18px 0;font-size:15px;line-height:1.6;text-indent:48px;text-align:justify;">Submitted for approval if agreed the same amount mentioned above, the amount may be transferred to <span id="pdfOutsideNoteTrainer3">Ashok Kumar Naik Guguloth</span> (Emp Id: <span id="pdfOutsideNoteEmpId">6374</span>).</p>
+
+        <p style="margin:0 0 12mm 0;font-size:15px;line-height:1.6;text-indent:48px;">Submitted for kind approval.</p>
+
+        <table style="width:100%;border-collapse:collapse;table-layout:fixed;border:none;font-size:15px;">
+          <tr>
+            <td style="width:33.33%;height:auto;vertical-align:bottom;text-align:left;border:none;padding:0;"><strong>Initiator</strong></td>
+            <td style="width:33.33%;height:auto;vertical-align:bottom;text-align:center;border:none;padding:0;"><strong>Supervisor</strong></td>
+            <td style="width:33.33%;height:auto;vertical-align:bottom;text-align:right;border:none;padding:0;"><strong>Manager Accounts</strong></td>
+          </tr>
+          <tr>
+            <td style="width:33.33%;height:32mm;vertical-align:bottom;text-align:left;border:none;padding:0;"><strong>COO / Director HR &amp; A</strong></td>
+            <td style="width:33.33%;height:32mm;vertical-align:bottom;text-align:center;border:none;padding:0;"></td>
+            <td style="width:33.33%;height:32mm;vertical-align:bottom;text-align:right;border:none;padding:0;padding-right:22px;"><strong>CEO</strong></td>
+          </tr>
+        </table>
+      </div>
     </div>
   </div>
 
@@ -1176,6 +1441,8 @@
     }
   </script>
   <script src="script.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="feedback-matcher.js"></script>
   <noscript>
     <style>
       @media print {

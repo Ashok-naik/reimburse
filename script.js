@@ -23,7 +23,7 @@ const SAMPLE = {
   district: 'Khammam',
   travelDate: getTodayIso(),
   amount: 1080,
-  regRef: 'Training Calendar.',
+  regRef: 'Calendar, Attendance, Feedback, Session Photo.',
 };
 
 const SAMPLE_OUTSIDE = {
@@ -41,7 +41,7 @@ const SAMPLE_OUTSIDE = {
   district: 'Warangal',
   travelDate: getTodayIso(),
   amount: 2700,
-  regRef: 'Training Calendar.',
+  regRef: 'Calendar, Attendance, Feedback, Session Photo.',
 };
 
 /* ---------- Helpers ---------- */
@@ -238,9 +238,18 @@ function parseKmsAllowance(val) {
   return 80;
 }
 
-function formatAndCalculateKms(kmsInput) {
-  if (!kmsInput) return;
-  const raw = kmsInput.value.trim();
+function parseDistanceKm(val) {
+  if (val === null || val === undefined) return 0;
+  const str = String(val).trim();
+  if (!str) return 0;
+  const beforeEquals = str.split('=')[0].trim();
+  const numMatch = beforeEquals.match(/[\d.]+/);
+  return numMatch ? (parseFloat(numMatch[0]) || 0) : 0;
+}
+
+function formatDistanceValue(distanceInput) {
+  if (!distanceInput) return;
+  const raw = distanceInput.value.trim();
   if (!raw) return;
 
   const beforeEquals = raw.split('=')[0].trim();
@@ -248,19 +257,38 @@ function formatAndCalculateKms(kmsInput) {
   if (multMatch) {
     const km = parseFloat(multMatch[1]) || 0;
     const rate = parseFloat(multMatch[2]) || 0;
-    const total = Math.round(km * rate);
-    kmsInput.value = `${km}KM * ₹${rate} = ₹${total}`;
+    distanceInput.value = `${km} KM`;
+    const row = distanceInput.closest('tr');
+    const amtInput = row?.querySelector('.travel-amount-input');
+    if (amtInput) amtInput.value = String(Math.round(km * rate));
     return;
   }
 
-  // Format if user wrote e.g. "35" or "35km"
   const singleMatch = raw.match(/^([\d.]+)\s*(?:km|kms)?$/i);
   if (singleMatch) {
     const km = parseFloat(singleMatch[1]) || 0;
-    const rate = 10;
-    const total = Math.round(km * rate);
-    kmsInput.value = `${km}KM * ₹${rate} = ₹${total}`;
+    distanceInput.value = `${km} KM`;
+    const row = distanceInput.closest('tr');
+    const amtInput = row?.querySelector('.travel-amount-input');
+    if (amtInput) amtInput.value = String(Math.round(km * 10));
     return;
+  }
+}
+
+function formatAndCalculateKms(kmsInput) {
+  formatDistanceValue(kmsInput);
+}
+
+function updateTravelAmountFromDistance(distanceInput) {
+  const row = distanceInput.closest('tr');
+  if (!row) return;
+  const raw = distanceInput.value.trim();
+  const amtInput = row.querySelector('.travel-amount-input');
+  if (!amtInput) return;
+  if (raw === '') {
+    amtInput.value = '0';
+  } else {
+    amtInput.value = String(parseKmsAllowance(raw));
   }
 }
 
@@ -268,69 +296,109 @@ function updateTravelRow(input) {
   const row = input.closest('tr');
   if (!row) return;
   const totalSpan = row.querySelector('.travel-total');
-  const foodInput = row.querySelector('.travel-food-input') || row.querySelector('input[type="number"]');
-  const kmsInput = row.querySelector('.travel-kms-input') || row.querySelectorAll('input[type="text"]')[2];
+  const foodInput = row.querySelector('.travel-food-input');
+  const amtInput = row.querySelector('.travel-amount-input');
 
-  const foodVal = parseInt(foodInput ? foodInput.value : 0) || 0;
-  const kmsVal = parseKmsAllowance(kmsInput ? kmsInput.value : '');
-  const totalVal = foodVal + kmsVal;
+  const foodVal = parseFloat(foodInput ? foodInput.value : 0) || 0;
+  const travelAmtVal = Math.round(parseFloat(amtInput ? amtInput.value : 0) || 0);
+  const totalVal = Math.round(foodVal + travelAmtVal);
 
-  if (totalSpan) totalSpan.textContent = totalVal;
+  if (totalSpan) totalSpan.textContent = indianFormat(totalVal);
   updateTravelGrandTotal();
 }
 
 function updateTravelGrandTotal() {
-  const totalSpans = document.querySelectorAll('.travel-table tbody .travel-total');
-  let sum = 0;
-  totalSpans.forEach(span => {
-    const raw = span.textContent.replace(/[^\d]/g, '');
-    sum += Number(raw) || 0;
+  const rows = document.querySelectorAll('#travelTableBody tr');
+  let sumTotal = 0;
+  let sumFood = 0;
+  let sumTravelAmt = 0;
+  let sumDistKm = 0;
+
+  rows.forEach(tr => {
+    const distInput = tr.querySelector('.travel-distance-input');
+    const amtInput = tr.querySelector('.travel-amount-input');
+    const foodInput = tr.querySelector('.travel-food-input');
+    const totalSpan = tr.querySelector('.travel-total');
+
+    const km = parseDistanceKm(distInput ? distInput.value : '');
+    const travelAmt = Math.round(parseFloat(amtInput ? amtInput.value : 0) || 0);
+    const food = Math.round(parseFloat(foodInput ? foodInput.value : 0) || 0);
+    const rowTotal = travelAmt + food;
+
+    if (totalSpan) totalSpan.textContent = indianFormat(rowTotal);
+
+    sumDistKm += km;
+    sumTravelAmt += travelAmt;
+    sumFood += food;
+    sumTotal += rowTotal;
   });
 
-  const footRow = document.querySelector('.travel-table tfoot .total-row');
-  if (footRow) {
-    const strongs = footRow.querySelectorAll('strong');
-    if (strongs.length >= 2) {
-      strongs[0].textContent = 'Total Amount: (Rupees ' + numberToWords(sum) + ' Only)';
-      strongs[1].textContent = '₹' + indianFormat(sum);
-    }
-  }
+  const cleanDist = Number.isInteger(sumDistKm) ? String(sumDistKm) : sumDistKm.toFixed(1);
+  const distEl = document.getElementById('travelTotalDistance');
+  const amtEl = document.getElementById('travelTotalAmount');
+  const foodEl = document.getElementById('travelTotalFood');
+  const grandEl = document.getElementById('travelGrandTotal');
+
+  if (distEl) distEl.innerHTML = `<strong>${cleanDist} KM</strong>`;
+  if (amtEl) amtEl.innerHTML = `<strong>₹${indianFormat(sumTravelAmt)}</strong>`;
+  if (foodEl) foodEl.innerHTML = `<strong>₹${indianFormat(sumFood)}</strong>`;
+  if (grandEl) grandEl.innerHTML = `<strong style="color:#000000;">₹${indianFormat(sumTotal)}</strong>`;
 
   // Update claim amount to match travel breakdown
   const amtInput = document.getElementById('amount');
   if (amtInput) {
-    amtInput.value = sum;
+    amtInput.value = sumTotal;
     updateSummary();
     updateNarrative();
   }
 }
 
 function attachTravelRowListeners(tr) {
-  const foodInput = tr.querySelector('.travel-food-input') || tr.querySelector('input[type="number"]');
-  if (foodInput) {
-    foodInput.addEventListener('input', () => updateTravelRow(foodInput));
-    foodInput.addEventListener('change', () => updateTravelRow(foodInput));
-  }
-  const kmsInput = tr.querySelector('.travel-kms-input') || tr.querySelectorAll('input[type="text"]')[2];
-  if (kmsInput) {
-    kmsInput.addEventListener('input', () => updateTravelRow(kmsInput));
-    kmsInput.addEventListener('change', () => {
-      formatAndCalculateKms(kmsInput);
-      updateTravelRow(kmsInput);
+  const distInput = tr.querySelector('.travel-distance-input');
+  if (distInput) {
+    distInput.addEventListener('input', () => {
+      updateTravelAmountFromDistance(distInput);
+      updateTravelRow(distInput);
+      syncPdfTravelTable();
     });
-    kmsInput.addEventListener('blur', () => {
-      formatAndCalculateKms(kmsInput);
-      updateTravelRow(kmsInput);
+    distInput.addEventListener('change', () => {
+      formatDistanceValue(distInput);
+      updateTravelRow(distInput);
+      syncPdfTravelTable();
     });
-    kmsInput.addEventListener('keydown', (e) => {
+    distInput.addEventListener('blur', () => {
+      formatDistanceValue(distInput);
+      updateTravelRow(distInput);
+      syncPdfTravelTable();
+    });
+    distInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        formatAndCalculateKms(kmsInput);
-        updateTravelRow(kmsInput);
-        kmsInput.blur();
+        formatDistanceValue(distInput);
+        updateTravelRow(distInput);
+        syncPdfTravelTable();
+        distInput.blur();
       }
     });
   }
+
+  const amtInput = tr.querySelector('.travel-amount-input');
+  if (amtInput) {
+    amtInput.addEventListener('input', () => {
+      updateTravelRow(amtInput);
+      syncPdfTravelTable();
+    });
+    amtInput.addEventListener('change', () => {
+      updateTravelRow(amtInput);
+      syncPdfTravelTable();
+    });
+  }
+
+  const otherInputs = tr.querySelectorAll('.travel-from, .travel-to, .travel-date-from, .travel-date-to, .travel-mode');
+  otherInputs.forEach(inp => {
+    inp.addEventListener('input', () => syncPdfTravelTable());
+    inp.addEventListener('change', () => syncPdfTravelTable());
+  });
 }
 
 function getTodayIso() {
@@ -344,15 +412,23 @@ function getTodayIso() {
 function updateTravelRowNumbers() {
   const tbody = document.getElementById('travelTableBody') || document.querySelector('.travel-table tbody');
   if (!tbody) return;
-  const rows = tbody.querySelectorAll('tr');
+  const rows = Array.from(tbody.querySelectorAll('tr'));
   rows.forEach((tr, index) => {
-    let snoCell = tr.querySelector('.travel-sno');
-    if (!snoCell) {
-      snoCell = document.createElement('td');
+    const pairIndex = Math.floor(index / 2);
+    tr.classList.toggle('travel-pair-alt', pairIndex % 2 === 1);
+    const existingSno = tr.querySelector('.travel-sno');
+    if (index % 2 === 0) {
+      const span = (index + 1 < rows.length) ? 2 : 1;
+      const snoCell = existingSno || document.createElement('td');
       snoCell.className = 'travel-sno';
-      tr.insertBefore(snoCell, tr.firstChild);
+      snoCell.rowSpan = span;
+      snoCell.textContent = String(pairIndex + 1);
+      if (!existingSno) {
+        tr.insertBefore(snoCell, tr.firstChild);
+      }
+    } else if (existingSno) {
+      existingSno.remove();
     }
-    snoCell.textContent = String(index + 1);
   });
 }
 
@@ -360,38 +436,45 @@ function addTravelRow(data = {}) {
   const tbody = document.getElementById('travelTableBody') || document.querySelector('.travel-table tbody');
   if (!tbody) return;
 
-  const headerKm = document.getElementById('headerKmsInput')?.value;
-  const defaultFormula = (headerKm && !isNaN(parseFloat(headerKm)))
-    ? `${parseFloat(headerKm)}KM * ₹10 = ₹${Math.round(parseFloat(headerKm) * 10)}`
-    : '8KM * ₹10 = ₹80';
+  const headerKmRaw = document.getElementById('headerKmsInput')?.value;
+  const defaultKm = (headerKmRaw !== undefined && headerKmRaw !== '' && !isNaN(parseFloat(headerKmRaw)))
+    ? parseFloat(headerKmRaw)
+    : 8;
 
   const rows = tbody.querySelectorAll('tr');
   const rowIndex = rows.length;
-  // Static repeating flow: 1st trip of day (even index 0, 2, 4...) is ₹200, 2nd trip (odd index 1, 3, 5...) is ₹0
+  // Static repeating flow: 1st trip of pair (even index 0, 2, 4...) is ₹200, 2nd trip (odd index 1, 3, 5...) is ₹0
   const defaultFood = (rowIndex % 2 === 0) ? 200 : 0;
   const food = data.food !== undefined ? Number(data.food) : defaultFood;
 
   const today = getTodayIso();
-  const dt = data.date || today;
+  const dateFrom = data.dateFrom || data.date || today;
+  const dateTo = data.dateTo || data.date || today;
   const from = data.from || '';
   const to = data.to || '';
-  const kms = data.kms || defaultFormula;
+  const distanceStr = data.distance !== undefined
+    ? data.distance
+    : (data.kms ? `${parseDistanceKm(data.kms)} KM` : `${defaultKm} KM`);
+  const travelAmt = data.travelAmount !== undefined
+    ? Number(data.travelAmount)
+    : Math.round(parseDistanceKm(distanceStr) * 10);
   const mode = data.mode || '';
-  const total = data.total !== undefined ? data.total : (Number(food) + parseKmsAllowance(kms));
+  const total = data.total !== undefined ? Number(data.total) : (Number(food) + travelAmt);
 
   const tr = document.createElement('tr');
   tr.innerHTML = `
-    <td class="travel-sno">${rowIndex + 1}</td>
-    <td><input type="date" value="${dt}" class="travel-input" /></td>
-    <td><input type="text" value="${from}" placeholder="${rowIndex % 2 === 0 ? 'Home' : 'College'}" class="travel-input" /></td>
-    <td><input type="text" value="${to}" placeholder="${rowIndex % 2 === 0 ? 'College' : 'Home'}" class="travel-input" /></td>
-    <td><input type="text" value="${data.kms || ''}" placeholder="e.g. ${defaultFormula}" class="travel-input travel-kms-input" /></td>
-    <td><input type="text" value="${mode}" placeholder="Bike" class="travel-input" /></td>
+    <td><input type="text" value="${from}" placeholder="${rowIndex % 2 === 0 ? 'Home' : 'College'}" class="travel-input travel-from" /></td>
+    <td><input type="text" value="${to}" placeholder="${rowIndex % 2 === 0 ? 'College' : 'Home'}" class="travel-input travel-to" /></td>
+    <td><input type="date" value="${dateFrom}" class="travel-input travel-date-from" /></td>
+    <td><input type="date" value="${dateTo}" class="travel-input travel-date-to" /></td>
+    <td><input type="text" value="${distanceStr}" placeholder="${defaultKm} KM" class="travel-input travel-distance-input" /></td>
+    <td><input type="text" value="${mode}" placeholder="Bike" list="travelModeOptions" class="travel-input travel-mode" /></td>
+    <td><input type="number" min="0" step="any" value="${travelAmt}" class="travel-input travel-amount-input" /></td>
     <td>
       <span class="travel-food-static ${Number(food) === 0 ? 'zero' : ''}">₹${food}</span>
       <input type="hidden" class="travel-food-input" value="${food}" />
     </td>
-    <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">${total}</span></td>
+    <td><span style="font-weight:600;margin-right:2px;">₹</span><span class="travel-total">${indianFormat(total)}</span></td>
     <td class="no-print">
       <button type="button" class="btn-del-row" title="Delete Row" onclick="deleteTravelRow(this)">&times;</button>
     </td>
@@ -401,6 +484,7 @@ function addTravelRow(data = {}) {
   tbody.appendChild(tr);
   updateTravelRowNumbers();
   updateTravelGrandTotal();
+  syncPdfTravelTable();
 }
 
 function refreshFoodWaterFlow() {
@@ -408,7 +492,6 @@ function refreshFoodWaterFlow() {
   if (!tbody) return;
   const rows = tbody.querySelectorAll('tr');
   rows.forEach((tr, index) => {
-    // Alternating static flow: 1st row = 200, 2nd row = 0, 3rd row = 200, 4th row = 0...
     const foodVal = (index % 2 === 0) ? 200 : 0;
     const foodSpan = tr.querySelector('.travel-food-static');
     const foodHidden = tr.querySelector('.travel-food-input');
@@ -426,10 +509,9 @@ function refreshFoodWaterFlow() {
     }
 
     const totalSpan = tr.querySelector('.travel-total');
-    const kmsInput = tr.querySelector('.travel-kms-input');
-    const kmsVal = parseKmsAllowance(kmsInput ? kmsInput.value : '');
-    const rowTotal = foodVal + kmsVal;
-    if (totalSpan) totalSpan.textContent = rowTotal;
+    const amtInput = tr.querySelector('.travel-amount-input');
+    const travelAmtVal = Math.round(parseFloat(amtInput ? amtInput.value : 0) || 0);
+    if (totalSpan) totalSpan.textContent = indianFormat(foodVal + travelAmtVal);
   });
 
   updateTravelRowNumbers();
@@ -459,15 +541,15 @@ function applyHeaderKmsToAllRows() {
   if (isNaN(km) || km < 0) return;
 
   const rate = 10;
-  const formatted = `${km}KM * ₹${rate} = ₹${Math.round(km * rate)}`;
+  const distText = `${km} KM`;
+  const amtValue = String(Math.round(km * rate));
 
   const rows = document.querySelectorAll('#travelTableBody tr');
   rows.forEach(tr => {
-    const kmsInput = tr.querySelector('.travel-kms-input');
-    if (kmsInput) {
-      kmsInput.value = formatted;
-      updateTravelRow(kmsInput);
-    }
+    const distInput = tr.querySelector('.travel-distance-input');
+    const amtInput = tr.querySelector('.travel-amount-input');
+    if (distInput) distInput.value = distText;
+    if (amtInput) amtInput.value = amtValue;
   });
 
   updateTravelGrandTotal();
@@ -485,43 +567,63 @@ window.applyHeaderKmsToAllRows = applyHeaderKmsToAllRows;
 window.refreshFoodWaterFlow = refreshFoodWaterFlow;
 
 function syncPdfTravelTable() {
-  const srcRows = document.querySelectorAll('.travel-table tbody tr');
+  const srcRows = Array.from(document.querySelectorAll('#travelTableBody tr'));
   const targetBody = document.getElementById('pdfTravelBody');
   if (!targetBody) return;
   targetBody.innerHTML = '';
 
+  let sumDistKm = 0;
+  let sumTravelAmt = 0;
+  let sumFood = 0;
   let grandTotal = 0;
-  srcRows.forEach((row, index) => {
-    const inputs = row.querySelectorAll('input');
-    const totalSpan = row.querySelector('.travel-total');
-    if (!inputs.length) return;
 
-    const sno = index + 1;
-    const dt = fmtDate(inputs[0]?.value || '') || fmtDate(getTodayIso());
-    const from = inputs[1]?.value || '';
-    const to = inputs[2]?.value || '';
-    const kms = inputs[3]?.value || '8KM * ₹10 = ₹80';
-    const mode = inputs[4]?.value || '';
-    const food = inputs[5]?.value || '0';
-    const total = totalSpan ? totalSpan.textContent.replace(/[^\d]/g, '').trim() : (parseInt(food) + parseKmsAllowance(kms));
-    grandTotal += Number(total) || 0;
+  srcRows.forEach((row, index) => {
+    const from = row.querySelector('.travel-from')?.value || '';
+    const to = row.querySelector('.travel-to')?.value || '';
+    const dateFrom = fmtDate(row.querySelector('.travel-date-from')?.value || '') || fmtDate(getTodayIso());
+    const dateTo = fmtDate(row.querySelector('.travel-date-to')?.value || '') || fmtDate(getTodayIso());
+    const distRaw = row.querySelector('.travel-distance-input')?.value || '';
+    const distKm = parseDistanceKm(distRaw);
+    const distDisplay = distRaw || '';
+    const mode = row.querySelector('.travel-mode')?.value || '';
+    const travelAmt = Math.round(parseFloat(row.querySelector('.travel-amount-input')?.value || 0) || 0);
+    const food = Math.round(parseFloat(row.querySelector('.travel-food-input')?.value || 0) || 0);
+    const total = travelAmt + food;
+
+    sumDistKm += distKm;
+    sumTravelAmt += travelAmt;
+    sumFood += food;
+    grandTotal += total;
 
     const tr = document.createElement('tr');
+    const snoCellHtml = (index % 2 === 0)
+      ? `<td rowspan="${index + 1 < srcRows.length ? 2 : 1}" style="padding:2.5px 2px;border:1px solid #444;text-align:center;vertical-align:middle;font-size:12px;">${Math.floor(index / 2) + 1}</td>`
+      : '';
+
     tr.innerHTML = `
-      <td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">${sno}</td>
-      <td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">${dt}</td>
-      <td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">${from}</td>
-      <td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">${to}</td>
-      <td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">${kms}</td>
-      <td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">${mode}</td>
-      <td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹${food}</td>
-      <td style="padding:2.5px 3px;border:1px solid #444;text-align:center;font-size:16px;">₹${total}</td>
+      ${snoCellHtml}
+      <td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;overflow-wrap:anywhere;">${from}</td>
+      <td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;overflow-wrap:anywhere;">${to}</td>
+      <td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;white-space:nowrap;">${dateFrom}</td>
+      <td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;white-space:nowrap;">${dateTo}</td>
+      <td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">${distDisplay}</td>
+      <td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;overflow-wrap:anywhere;">${mode}</td>
+      <td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">₹${indianFormat(travelAmt)}</td>
+      <td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">₹${indianFormat(food)}</td>
+      <td style="padding:2.5px 2px;border:1px solid #444;text-align:center;font-size:12px;">₹${indianFormat(total)}</td>
     `;
     targetBody.appendChild(tr);
   });
 
+  const cleanDist = Number.isInteger(sumDistKm) ? String(sumDistKm) : sumDistKm.toFixed(1);
+  const pdfTotalDist = document.getElementById('pdfTravelTotalDistance');
+  const pdfTotalAmt = document.getElementById('pdfTravelTotalAmount');
+  const pdfTotalFood = document.getElementById('pdfTravelTotalFood');
   const travelTotalNum = document.getElementById('pdfTravelTotalNum');
   const travelTotalWords = document.getElementById('pdfTravelTotalWords');
+  if (pdfTotalDist) pdfTotalDist.textContent = sumDistKm > 0 ? `${cleanDist} KM` : '';
+  if (pdfTotalAmt) pdfTotalAmt.textContent = '₹' + indianFormat(sumTravelAmt);
+  if (pdfTotalFood) pdfTotalFood.textContent = '₹' + indianFormat(sumFood);
   if (travelTotalNum) travelTotalNum.textContent = '₹' + indianFormat(grandTotal);
   if (travelTotalWords) {
     travelTotalWords.textContent = grandTotal > 0 ? 'Rupees ' + numberToWords(grandTotal) + ' Only' : 'Rupees Zero Only';
@@ -585,16 +687,16 @@ function fitPdfToSinglePage() {
   if (travelTable) {
     travelTable.style.marginTop = '4px';
     travelTable.style.marginBottom = '32px';
-    travelTable.style.fontSize = '16px';
+    travelTable.style.fontSize = '12px';
   }
   travelThs.forEach(th => {
-    th.style.padding = '2.5px 3px';
-    th.style.fontSize = '16px';
-    th.style.lineHeight = 'normal';
+    th.style.padding = '3px 2px';
+    th.style.fontSize = '12px';
+    th.style.lineHeight = '1.2';
   });
   travelTds.forEach(td => {
-    td.style.padding = '2.5px 3px';
-    td.style.fontSize = '16px';
+    td.style.padding = '2.5px 2px';
+    td.style.fontSize = '12px';
     td.style.lineHeight = 'normal';
   });
 
@@ -628,7 +730,7 @@ function fitPdfToSinglePage() {
   fitClaimDetailsValues('pdfEmpDetailsTable');
 
   if (narrativeBlock) {
-    narrativeBlock.style.marginTop = '2px';
+    narrativeBlock.style.marginTop = '16px';
   }
   narrativePs.forEach((p, idx) => {
     p.style.fontSize = '16px';
@@ -671,7 +773,7 @@ function fitPdfToSinglePage() {
   }
 
   // Priority 3: Use compact, readable table typography
-  const fontSteps = ['15px', '14.5px', '14px', '13.5px', '13px', '12.5px'];
+  const fontSteps = ['11.5px', '11px', '10.5px', '10px'];
   for (const fs of fontSteps) {
     if (travelTable) travelTable.style.fontSize = fs;
     travelThs.forEach(th => th.style.fontSize = fs);
@@ -713,7 +815,7 @@ function fitPdfToSinglePage() {
   }
   if (approvalTable) approvalTable.style.marginTop = '2px';
   if (versionFooter) versionFooter.style.display = 'none';
-  if (narrativeBlock) narrativeBlock.style.marginTop = '0px';
+  if (narrativeBlock) narrativeBlock.style.marginTop = '8px';
 
   currentH = measureHeight();
   if (currentH <= MAX_PAGE_HEIGHT) {
@@ -725,8 +827,8 @@ function fitPdfToSinglePage() {
   const approvalHeightSteps = [66, 60, 56, 52, 50];
   for (const ah of approvalHeightSteps) {
     approvalTds.forEach(td => td.style.height = ah + 'px');
-    travelThs.forEach(th => { th.style.padding = '1px 1.5px'; th.style.fontSize = '12px'; });
-    travelTds.forEach(td => { td.style.padding = '1px 1.5px'; td.style.fontSize = '12px'; });
+    travelThs.forEach(th => { th.style.padding = '1px 1.5px'; th.style.fontSize = '9.5px'; });
+    travelTds.forEach(td => { td.style.padding = '1px 1.5px'; td.style.fontSize = '9.5px'; });
     currentH = measureHeight();
     if (currentH <= MAX_PAGE_HEIGHT) {
       return { isValid: true, pageHeight: currentH, maxHeight: MAX_PAGE_HEIGHT, adjustments: 'proportional-scaling-min50' };
@@ -789,12 +891,12 @@ function loadSample() {
     tbody.innerHTML = '';
     const today = getTodayIso();
     const sampleRows = [
-      { date: today, from: 'Home', to: 'College', kms: '8KM * ₹10 = ₹80', mode: 'Bike', food: 200, total: 280 },
-      { date: today, from: 'College', to: 'Home', kms: '8KM * ₹10 = ₹80', mode: 'Bike', food: 0, total: 80 },
-      { date: today, from: 'Home', to: 'College', kms: '8KM * ₹10 = ₹80', mode: 'Bike', food: 200, total: 280 },
-      { date: today, from: 'College', to: 'Home', kms: '8KM * ₹10 = ₹80', mode: 'Bike', food: 0, total: 80 },
-      { date: today, from: 'Home', to: 'College', kms: '8KM * ₹10 = ₹80', mode: 'Bike', food: 200, total: 280 },
-      { date: today, from: 'College', to: 'Home', kms: '8KM * ₹10 = ₹80', mode: 'Bike', food: 0, total: 80 },
+      { dateFrom: today, dateTo: today, from: 'Home', to: 'College', distance: '8 KM', travelAmount: 80, mode: 'Bike', food: 200, total: 280 },
+      { dateFrom: today, dateTo: today, from: 'College', to: 'Home', distance: '8 KM', travelAmount: 80, mode: 'Bike', food: 0, total: 80 },
+      { dateFrom: today, dateTo: today, from: 'Home', to: 'College', distance: '8 KM', travelAmount: 80, mode: 'Bike', food: 200, total: 280 },
+      { dateFrom: today, dateTo: today, from: 'College', to: 'Home', distance: '8 KM', travelAmount: 80, mode: 'Bike', food: 0, total: 80 },
+      { dateFrom: today, dateTo: today, from: 'Home', to: 'College', distance: '8 KM', travelAmount: 80, mode: 'Bike', food: 200, total: 280 },
+      { dateFrom: today, dateTo: today, from: 'College', to: 'Home', distance: '8 KM', travelAmount: 80, mode: 'Bike', food: 0, total: 80 },
     ];
     sampleRows.forEach(r => addTravelRow(r));
   }
@@ -838,6 +940,81 @@ function validate() {
   return ok;
 }
 
+/* ---------- Page 3: Note File Sync (Within-City & Outside-City) ---------- */
+function syncNoteFilePage(type = 'within-city') {
+  const isOutside = type === 'outside-city';
+  const prefix = isOutside ? 'pdfOutsideNote' : 'pdfNote';
+  const setNoteTxt = (suffix, val) => {
+    const el = document.getElementById(prefix + suffix);
+    if (el) el.textContent = val;
+  };
+
+  const trainerInput = document.getElementById(isOutside ? 'outsideTableTrainer' : 'tableTrainer');
+  const empIdInput = document.getElementById(isOutside ? 'outsideTableEmpIdVal' : 'tableEmpIdVal');
+  const collegeInput = document.getElementById(isOutside ? 'outsideTableCollege' : 'tableCollege');
+  const districtInput = document.getElementById(isOutside ? 'outsideTableDistrict' : 'tableDistrict');
+  const dtInput = document.getElementById(isOutside ? 'outsideTableDt' : 'tableDt');
+  const travelInput = document.getElementById(isOutside ? 'outsideTableTravel' : 'tableTravel');
+  const amountInput = document.getElementById(isOutside ? 'outsideAmount' : 'amount');
+  const refInput = document.getElementById(isOutside ? 'outsideRegRef' : 'regRef');
+
+  const trainerName = (trainerInput?.value || (!isOutside ? document.getElementById('trainerName')?.value : '') || trainerInput?.placeholder || 'Ashok Kumar Naik Guguloth').trim();
+  const empId = (empIdInput?.value || (!isOutside ? document.getElementById('empId')?.value : '') || empIdInput?.placeholder || '6374').trim();
+  const college = (collegeInput?.value || (!isOutside ? document.getElementById('college')?.value : '') || collegeInput?.placeholder || (isOutside ? 'Govt Degree College, Warangal' : 'RC Khammam')).trim();
+  const district = (districtInput?.value || (!isOutside ? document.getElementById('district')?.value : '') || districtInput?.placeholder || '').trim();
+  const claimDate = fmtDate(dtInput?.value || '') || fmtDate(getTodayIso());
+  const amount = Math.round(Number(amountInput?.value) || 0);
+  const amountFormatted = indianFormat(amount);
+  const amountWords = amount > 0 ? numberToWords(amount) + ' only' : 'Zero only';
+  const refText = (refInput?.value || '').trim() || 'Calendar, Attendance, Feedback, Session Photo.';
+
+  // Gather Start Date, End Date, and origin Place from travel rows
+  const rowSelector = isOutside ? '#outsideTravelTableBody tr' : '#travelTableBody tr';
+  const rows = Array.from(document.querySelectorAll(rowSelector));
+  const dateValues = [];
+  let place = '';
+
+  rows.forEach(tr => {
+    const d1 = tr.querySelector(isOutside ? '.outside-start-date' : '.travel-date-from')?.value || '';
+    const d2 = tr.querySelector(isOutside ? '.outside-end-date' : '.travel-date-to')?.value || '';
+    if (d1) dateValues.push(d1);
+    if (d2) dateValues.push(d2);
+
+    if (!place) {
+      const fromInp = tr.querySelector(isOutside ? '.outside-from' : '.travel-from');
+      const val = (fromInp?.value || '').trim();
+      if (val) place = val;
+    }
+  });
+
+  if (!place) {
+    const firstFrom = rows[0]?.querySelector(isOutside ? '.outside-from' : '.travel-from');
+    place = (firstFrom?.placeholder || district || 'Hyderabad').trim();
+  }
+
+  dateValues.sort();
+  const fallbackTravelDate = fmtDate(travelInput?.value || '') || claimDate;
+  const startDate = dateValues.length ? (fmtDate(dateValues[0]) || fallbackTravelDate) : fallbackTravelDate;
+  const endDate = dateValues.length ? (fmtDate(dateValues[dateValues.length - 1]) || startDate) : startDate;
+
+  setNoteTxt('Date', claimDate);
+  setNoteTxt('Amount', amountFormatted);
+  setNoteTxt('Amount2', amountFormatted);
+  setNoteTxt('Words', amountWords);
+  setNoteTxt('Trainer', trainerName);
+  setNoteTxt('Trainer2', trainerName);
+  setNoteTxt('Trainer3', trainerName);
+  setNoteTxt('Ref', refText);
+  setNoteTxt('StartDate', startDate);
+  setNoteTxt('StartDate2', startDate);
+  setNoteTxt('EndDate', endDate);
+  setNoteTxt('EndDate2', endDate);
+  setNoteTxt('Place', place);
+  setNoteTxt('College', college);
+  setNoteTxt('EmpId', empId);
+}
+window.syncNoteFilePage = syncNoteFilePage;
+
 /* ---------- PDF Generation ---------- */
 
 async function generatePDF(options = {}) {
@@ -853,7 +1030,7 @@ async function generatePDF(options = {}) {
   const dt = fmtDate(dtVal) || '09/09/2026';
   const travelDateVal = document.getElementById('tableTravel')?.value || document.getElementById('travelDate')?.value || '';
   const travelDate = fmtDate(travelDateVal) || '01.09.2026';
-  const regRef = (document.getElementById('regRef')?.value || '').trim() || 'Training Calendar.';
+  const regRef = (document.getElementById('regRef')?.value || '').trim() || 'Calendar, Attendance, Feedback, Session Photo.';
   const amountWords = numberToWords(amount);
   const designation = (document.getElementById('tableDesignation')?.value || document.getElementById('designation')?.value || '').trim() || document.getElementById('tableDesignation')?.placeholder || 'Technical Trainer';
   const department = (document.getElementById('tableDept')?.value || document.getElementById('department')?.value || '').trim() || document.getElementById('tableDept')?.placeholder || 'SEAP';
@@ -899,11 +1076,15 @@ async function generatePDF(options = {}) {
   syncPdfImages();
   await waitForPdfImages();
 
+  // 2b. Sync Page 3 Note File from claim & travel details
+  syncNoteFilePage('within-city');
+
   // 3. Dynamically fit Page 1 layout
   const fitResult = fitPdfToSinglePage();
 
   const page1 = document.getElementById('pdfPage1');
   const page2 = document.getElementById('pdfPage2');
+  const page3 = document.getElementById('pdfPage3');
   if (!page1 || !page2) {
     alert('PDF template elements not found.');
     return;
@@ -964,8 +1145,20 @@ async function generatePDF(options = {}) {
     const imgHeight = (canvas2.height * imgWidth) / canvas2.width;
     pdf.addImage(canvas2, 'JPEG', 10, 8, imgWidth, Math.min(281, imgHeight));
 
-    // Guarantee total page count is strictly 2
-    while (pdf.internal.getNumberOfPages() > 2) {
+    // Add Page 3: Note File
+    if (page3) {
+      const w3 = html2pdf().set(opt).from(page3);
+      await w3.toCanvas();
+      const canvas3 = await w3.get('canvas');
+
+      pdf.addPage();
+      const imgWidth3 = 190;
+      const imgHeight3 = (canvas3.height * imgWidth3) / canvas3.width;
+      pdf.addImage(canvas3, 'JPEG', 10, 8, imgWidth3, Math.min(281, imgHeight3));
+    }
+
+    // Guarantee total page count is strictly 3
+    while (pdf.internal.getNumberOfPages() > 3) {
       pdf.deletePage(pdf.internal.getNumberOfPages());
     }
 
@@ -1147,7 +1340,17 @@ const submitBtn = document.getElementById('submitBtn');
 if (submitBtn) submitBtn.addEventListener('click', submit);
 
 const downloadPdfBtn = document.getElementById('downloadPdfBtn');
-if (downloadPdfBtn) downloadPdfBtn.addEventListener('click', async () => showPdfPreview(await generatePDF({ save: false }), 'within-city'));
+if (downloadPdfBtn) downloadPdfBtn.addEventListener('click', async () => {
+  const originalHtml = downloadPdfBtn.innerHTML;
+  downloadPdfBtn.disabled = true;
+  downloadPdfBtn.innerHTML = '<span>⏳</span> Generating PDF...';
+  try {
+    showPdfPreview(await generatePDF({ save: false }), 'within-city');
+  } finally {
+    downloadPdfBtn.disabled = false;
+    downloadPdfBtn.innerHTML = originalHtml;
+  }
+});
 
 let previewPdfResult = null;
 let previewPdfType = 'within-city';
@@ -1166,8 +1369,8 @@ function showPdfPreview(result, type) {
   }
   if (useRenderedPages && pages && typeof html2canvas !== 'undefined') {
     const pageIds = type === 'outside-city'
-      ? ['pdfOutsidePage1', 'pdfOutsidePage2']
-      : ['pdfPage1', 'pdfPage2'];
+      ? ['pdfOutsidePage1', 'pdfOutsidePage2', 'pdfOutsidePage3']
+      : ['pdfPage1', 'pdfPage2', 'pdfPage3'];
     Promise.all(pageIds.map(async (id, index) => {
       const page = document.getElementById(id);
       if (!page) return;
@@ -1503,17 +1706,28 @@ const setTxt = (id, txt) => {
 function switchReimbursementType(type) {
   const viewWithin = document.getElementById('viewWithinCity');
   const viewOutside = document.getElementById('viewOutsideCity');
+  const viewFeedback = document.getElementById('viewFeedbackMatcher');
   const tabWithin = document.getElementById('tabWithinCity');
   const tabOutside = document.getElementById('tabOutsideCity');
+  const tabFeedback = document.getElementById('tabFeedbackMatcher');
   const headerTitle = document.getElementById('headerMainTitle');
 
-  if (type === 'outside-city') {
+  const hideAll = () => {
     if (viewWithin) viewWithin.style.display = 'none';
+    if (viewOutside) viewOutside.style.display = 'none';
+    if (viewFeedback) viewFeedback.style.display = 'none';
+    [tabWithin, tabOutside, tabFeedback].forEach(t => {
+      if (t) {
+        t.classList.remove('active');
+        t.setAttribute('aria-selected', 'false');
+      }
+    });
+  };
+
+  hideAll();
+
+  if (type === 'outside-city') {
     if (viewOutside) viewOutside.style.display = 'block';
-    if (tabWithin) {
-      tabWithin.classList.remove('active');
-      tabWithin.setAttribute('aria-selected', 'false');
-    }
     if (tabOutside) {
       tabOutside.classList.add('active');
       tabOutside.setAttribute('aria-selected', 'true');
@@ -1522,18 +1736,22 @@ function switchReimbursementType(type) {
     window.currentReimbursementType = 'outside-city';
     updateStickyHeaderHeight();
     syncOutsidePdfTravelTable();
-  } else {
-    if (viewOutside) viewOutside.style.display = 'none';
-    if (viewWithin) viewWithin.style.display = 'block';
-    if (tabOutside) {
-      tabOutside.classList.remove('active');
-      tabOutside.setAttribute('aria-selected', 'false');
+  } else if (type === 'feedback-matcher') {
+    if (viewFeedback) viewFeedback.style.display = 'block';
+    if (tabFeedback) {
+      tabFeedback.classList.add('active');
+      tabFeedback.setAttribute('aria-selected', 'true');
     }
+    if (headerTitle) headerTitle.textContent = 'Attendance & Feedback Matcher';
+    window.currentReimbursementType = 'feedback-matcher';
+    updateStickyHeaderHeight();
+  } else {
+    if (viewWithin) viewWithin.style.display = 'block';
     if (tabWithin) {
       tabWithin.classList.add('active');
       tabWithin.setAttribute('aria-selected', 'true');
     }
-    if (headerTitle) headerTitle.textContent = 'Reimbursement With-in City';
+    if (headerTitle) headerTitle.textContent = 'Reimbursement Within-City';
     window.currentReimbursementType = 'within-city';
     updateStickyHeaderHeight();
     syncPdfTravelTable();
@@ -1549,6 +1767,10 @@ function updateStickyHeaderHeight() {
   if (stickyHeader) {
     const h = stickyHeader.offsetHeight;
     document.documentElement.style.setProperty('--sticky-header-height', h + 'px');
+  }
+  const travelHeadRow1 = document.querySelector('#travelBreakdownCard .travel-table thead tr:first-child');
+  if (travelHeadRow1 && travelHeadRow1.offsetHeight > 0) {
+    document.documentElement.style.setProperty('--travel-head-row1-height', travelHeadRow1.offsetHeight + 'px');
   }
 }
 window.addEventListener('resize', updateStickyHeaderHeight);
@@ -2036,7 +2258,7 @@ function fitOutsidePdfToSinglePage() {
   fitClaimDetailsValues('pdfOutsideEmpDetailsTable');
 
   if (narrativeBlock) {
-    narrativeBlock.style.marginTop = '2px';
+    narrativeBlock.style.marginTop = '16px';
   }
   narrativePs.forEach((p, idx) => {
     p.style.fontSize = '16px';
@@ -2119,7 +2341,7 @@ function fitOutsidePdfToSinglePage() {
     travelTable.style.marginBottom = '2px';
   }
   if (approvalTable) approvalTable.style.marginTop = '2px';
-  if (narrativeBlock) narrativeBlock.style.marginTop = '0px';
+  if (narrativeBlock) narrativeBlock.style.marginTop = '8px';
 
   currentH = measureHeight();
   if (currentH <= MAX_PAGE_HEIGHT) {
@@ -2283,6 +2505,9 @@ async function generateOutsidePDF(options = {}) {
   // 2. Wait for supporting images to be ready
   await waitForOutsidePdfImages();
 
+  // 2b. Sync Page 3 Note File from claim & travel details
+  syncNoteFilePage('outside-city');
+
   // 3. Dynamically fit Page 1 layout
   const fitResult = fitOutsidePdfToSinglePage();
 
@@ -2292,6 +2517,7 @@ async function generateOutsidePDF(options = {}) {
 
   const page1 = document.getElementById('pdfOutsidePage1');
   const page2 = document.getElementById('pdfOutsidePage2');
+  const page3 = document.getElementById('pdfOutsidePage3');
 
   if (!page1) {
     alert('PDF template not found.');
@@ -2333,10 +2559,22 @@ async function generateOutsidePDF(options = {}) {
       const imgWidth = 190;
       const imgHeight = (canvas2.height * imgWidth) / canvas2.width;
       pdf.addImage(canvas2, 'JPEG', 10, 8, imgWidth, Math.min(281, imgHeight));
+    }
 
-      while (pdf.internal.getNumberOfPages() > 2) {
-        pdf.deletePage(pdf.internal.getNumberOfPages());
-      }
+    // Add Page 3: Note File
+    if (page3) {
+      const w3 = html2pdf().set(opt).from(page3);
+      await w3.toCanvas();
+      const canvas3 = await w3.get('canvas');
+
+      pdf.addPage();
+      const imgWidth3 = 190;
+      const imgHeight3 = (canvas3.height * imgWidth3) / canvas3.width;
+      pdf.addImage(canvas3, 'JPEG', 10, 8, imgWidth3, Math.min(281, imgHeight3));
+    }
+
+    while (pdf.internal.getNumberOfPages() > 3) {
+      pdf.deletePage(pdf.internal.getNumberOfPages());
     }
 
     const pageCount = pdf.internal.getNumberOfPages();
