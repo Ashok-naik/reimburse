@@ -10,8 +10,8 @@
   'use strict';
 
   const state = {
-    attendance: { headers: [], rows: [], fileName: '' },
-    feedback: { headers: [], rows: [], fileName: '' },
+    attendance: { headers: [], rows: [], metaLines: [], collegeName: '', fileName: '' },
+    feedback: { headers: [], rows: [], metaLines: [], collegeName: '', fileName: '' },
     merged: [], // [{ attRow, rawFeedback, ratingFormatted, ratingNum, status, matchVia, manualOverride }]
     filter: 'all'
   };
@@ -36,18 +36,86 @@
   }
 
   function detectDelimiter(text) {
-    const firstLine = (text.split(/\r?\n/).find(l => l.trim().length > 0) || '');
-    const tabs = (firstLine.match(/\t/g) || []).length;
-    const commas = (firstLine.match(/,/g) || []).length;
-    const semis = (firstLine.match(/;/g) || []).length;
+    const sampleLines = text.split(/\r?\n/).filter(l => l.trim().length > 0).slice(0, 25);
+    let tabs = 0, commas = 0, semis = 0;
+    sampleLines.forEach(line => {
+      tabs += (line.match(/\t/g) || []).length;
+      commas += (line.match(/,/g) || []).length;
+      semis += (line.match(/;/g) || []).length;
+    });
     if (tabs > 0 && tabs >= commas) return '\t';
     if (semis > commas && semis > 0) return ';';
     return ',';
   }
 
+  function extractTableFromLines(allLines) {
+    if (!allLines.length) return { headers: [], rows: [], metaLines: [], collegeName: '' };
+
+    // Remove trailing completely empty lines
+    let endIdx = allLines.length;
+    while (endIdx > 0 && !allLines[endIdx - 1].some(c => String(c ?? '').trim() !== '')) endIdx--;
+    const lines = allLines.slice(0, endIdx);
+    if (!lines.length) return { headers: [], rows: [], metaLines: [], collegeName: '' };
+
+    let headerIdx = -1;
+
+    // 1. TASK Attendance Portal format: header row comes right after an "ATTENDANCE" marker row
+    const attMarkerIdx = lines.findIndex(r => {
+      const nonEmpty = r.filter(c => String(c ?? '').trim() !== '');
+      return nonEmpty.length === 1 && /^attendance$/i.test(String(nonEmpty[0]).trim());
+    });
+    if (attMarkerIdx !== -1) {
+      for (let i = attMarkerIdx + 1; i < lines.length; i++) {
+        if (lines[i].some(c => String(c ?? '').trim() !== '')) {
+          headerIdx = i;
+          break;
+        }
+      }
+    }
+
+    // 2. General fallback: find first row with >= 3 non-empty cells that looks like a table header
+    if (headerIdx === -1) {
+      const headerKeyword = /name|roll|reg(istration)?|task\s*id|student|branch|email|phone|timestamp|rating|feedback|college|year|attendance/i;
+      const hit = lines.findIndex(r => {
+        const nonEmpty = r.filter(c => String(c ?? '').trim() !== '');
+        return nonEmpty.length >= 3 && nonEmpty.some(c => headerKeyword.test(String(c)));
+      });
+      if (hit !== -1) headerIdx = hit;
+    }
+
+    // 3. Final fallback: first non-empty row
+    if (headerIdx === -1) {
+      headerIdx = lines.findIndex(r => r.some(c => String(c ?? '').trim() !== ''));
+    }
+
+    if (headerIdx === -1) return { headers: [], rows: [], metaLines: [], collegeName: '' };
+
+    const metaLines = headerIdx > 0 ? lines.slice(0, headerIdx) : [];
+    let collegeName = '';
+    metaLines.forEach(r => {
+      if (/^college$/i.test(String(r[0] ?? '').trim()) && String(r[1] ?? '').trim()) {
+        collegeName = String(r[1]).trim();
+      }
+    });
+
+    const rawHeaders = lines[headerIdx];
+    const headers = rawHeaders.map((h, i) => (String(h ?? '').trim() || `Column ${i + 1}`));
+    const rows = lines.slice(headerIdx + 1)
+      .filter(cols => cols.some(c => String(c ?? '').trim() !== ''))
+      .map(cols => {
+        const obj = {};
+        headers.forEach((h, i) => {
+          obj[h] = cols[i] !== undefined && cols[i] !== null ? String(cols[i]).trim() : '';
+        });
+        return obj;
+      });
+
+    return { headers, rows, metaLines, collegeName };
+  }
+
   function parseDelimitedText(rawText) {
     const text = String(rawText || '').replace(/^\uFEFF/, '');
-    if (!text.trim()) return { headers: [], rows: [] };
+    if (!text.trim()) return { headers: [], rows: [], metaLines: [], collegeName: '' };
 
     const delim = detectDelimiter(text);
     const lines = [];
@@ -75,13 +143,13 @@
           cell = '';
         } else if (ch === '\r' && next === '\n') {
           row.push(cell.trim());
-          if (row.some(c => c !== '')) lines.push(row);
+          lines.push(row);
           row = [];
           cell = '';
           i++;
         } else if (ch === '\n' || ch === '\r') {
           row.push(cell.trim());
-          if (row.some(c => c !== '')) lines.push(row);
+          lines.push(row);
           row = [];
           cell = '';
         } else {
@@ -90,23 +158,9 @@
       }
     }
     row.push(cell.trim());
-    if (row.some(c => c !== '')) lines.push(row);
+    lines.push(row);
 
-    if (lines.length < 2) {
-      return { headers: lines[0] || [], rows: [] };
-    }
-
-    const rawHeaders = lines[0];
-    const headers = rawHeaders.map((h, i) => (String(h || '').trim() || `Column ${i + 1}`));
-    const rows = lines.slice(1).map(cols => {
-      const obj = {};
-      headers.forEach((h, i) => {
-        obj[h] = cols[i] !== undefined ? String(cols[i]).trim() : '';
-      });
-      return obj;
-    });
-
-    return { headers, rows };
+    return extractTableFromLines(lines);
   }
 
   function parseFile(file) {
@@ -132,24 +186,8 @@
             const wb = XLSX.read(data, { type: 'array' });
             const firstSheet = wb.SheetNames[0];
             const ws = wb.Sheets[firstSheet];
-            const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-            // Find first non-empty row as header
-            const headerIdx = aoa.findIndex(r => r.some(c => String(c).trim() !== ''));
-            if (headerIdx === -1) {
-              resolve({ headers: [], rows: [] });
-              return;
-            }
-            const headers = aoa[headerIdx].map((h, i) => (String(h ?? '').trim() || `Column ${i + 1}`));
-            const rows = aoa.slice(headerIdx + 1)
-              .filter(r => r.some(c => String(c ?? '').trim() !== ''))
-              .map(r => {
-                const obj = {};
-                headers.forEach((h, i) => {
-                  obj[h] = r[i] !== undefined && r[i] !== null ? String(r[i]).trim() : '';
-                });
-                return obj;
-              });
-            resolve({ headers, rows });
+            const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
+            resolve(extractTableFromLines(aoa));
           } catch (err) {
             reject(new Error('Could not parse Excel file: ' + err.message));
           }
@@ -177,7 +215,7 @@
     const attHeaders = state.attendance.headers;
     const fbHeaders = state.feedback.headers;
 
-    const idPatterns = [/roll/i, /hall\s*ticket/i, /ht\s*no/i, /reg(istration)?\s*(no|num|id)/i, /student\s*id/i, /\bid\b/i];
+    const idPatterns = [/task\s*reg/i, /task\s*user/i, /reg(istration)?\s*(no|num|id)/i, /user\s*id/i, /hall\s*ticket/i, /ht\s*no/i, /roll/i, /student\s*id/i, /\bid\b/i];
     const emailPatterns = [/e-?mail/i];
     const phonePatterns = [/phone/i, /mobile/i, /contact/i, /whatsapp/i];
     const namePatterns = [/student\s*name/i, /full\s*name/i, /participant/i, /candidate/i, /\bname\b/i];
@@ -195,8 +233,8 @@
   }
 
   function detectRatingColumns(fbHeaders, fbRows) {
-    const excludePattern = /^(timestamp|date|time|s\.?\s*no\.?|sr\.?\s*no\.?|roll|hall\s*ticket|ht\s*no|reg|student\s*id|\bid\b|e-?mail|phone|mobile|contact|whatsapp|name|full\s*name|student\s*name|participant|candidate|college|department|dept|branch|year|sem|semester|section|gender|age|pin|district|city|address|comment|suggestion|remark|note|any\s+other|what\s+did)/i;
-    const includePattern = /rat(ing|e)|score|star|out\s*of\s*\d+|experience|satisf|content|trainer|faculty|session|presentation|knowledge|communicat|practical|useful|quality|overall|feedback/i;
+    const excludePattern = /\b(timestamp|date|time|commencement|completion|s\.?\s*no\.?|sr\.?\s*no\.?|roll|hall\s*ticket|ht\s*no|reg(istration)?|user\s*id|student\s*id|id|e-?mail|phone|mobile|contact|whatsapp|full\s*name|student\s*name|participant|candidate|institution|college|department|dept|branch|year|graduation|sem|semester|section|gender|age|pin|district|city|address|trainer|instructor|program|course\s*title|comment|recommendation|suggestion|remark|note)\b/i;
+    const includePattern = /rat(ing|e)|score|star|out\s*of\s*\d+|experience|satisf|content|organization|clarity|delivery|instructional|expertise|engagement|interaction|knowledge|communicat|practical|useful|quality|overall|feedback/i;
 
     const detected = [];
     fbHeaders.forEach(h => {
@@ -268,6 +306,8 @@
   function parseNumericRating(raw) {
     const s = String(raw ?? '').trim();
     if (!s) return null;
+    // Reject date strings like "9/11/2026" or "12/21/2026 12:30:00"
+    if (/^\d{1,4}[\/\-]\d{1,2}[\/\-]\d{1,4}/.test(s)) return null;
     // Matches "4/5", "4.5 / 5", "4 out of 5", "5 - Excellent", "4 stars", "4"
     const fracMatch = s.match(/^(\d+(?:\.\d+)?)\s*(?:\/|out\s+of)\s*(\d+(?:\.\d+)?)/i);
     if (fracMatch) {
@@ -354,7 +394,7 @@
     const attCol = document.getElementById('fmAttMatchCol')?.value || state.attendance.headers[0] || '';
     const fbCol = document.getElementById('fmFbMatchCol')?.value || state.feedback.headers[0] || '';
     const ratingCols = getSelectedRatingCols();
-    const scale = document.getElementById('fmRatingScale')?.value || '5';
+    const scale = document.getElementById('fmRatingScale')?.value || 'raw';
     const missingText = document.getElementById('fmMissingText')?.value ?? 'Not Submitted';
 
     // Secondary fallback columns for higher match accuracy
@@ -365,15 +405,53 @@
     const attNameCol = findBestHeader(state.attendance.headers, [/student\s*name/i, /full\s*name/i, /\bname\b/i]);
     const fbNameCol = findBestHeader(state.feedback.headers, [/student\s*name/i, /full\s*name/i, /\bname\b/i]);
 
+    // Helper: extract/normalize TASK IDs despite real-world student typos
+    // e.g. "T26encs01673 aiml" -> "t26encs01673", "t26encs0l660" -> "t26encs01660", "t26encno1644" -> tail "t26:01644"
+    function extractTaskToken(val) {
+      const cleaned = String(val ?? '').trim().toLowerCase().split(/\s+/)[0] || '';
+      return cleaned.replace(/[^a-z0-9]/g, '');
+    }
+    function fixTaskTailKey(token) {
+      if (!token) return '';
+      // Fix lookalike letters in the last 5 chars (l/i -> 1, o -> 0)
+      if (token.length >= 9 && token.startsWith('t')) {
+        const prefix = token.slice(0, -5);
+        const tail = token.slice(-5).replace(/[li]/g, '1').replace(/o/g, '0');
+        if (/^\d{5}$/.test(tail)) {
+          const yearMatch = prefix.match(/^(?:ts|t)?(\d{2})/);
+          if (yearMatch) return `t${yearMatch[1]}:${tail}`;
+        }
+      }
+      return '';
+    }
+    function normTaskFixed(token) {
+      if (token.length >= 9 && token.startsWith('t')) {
+        const prefix = token.slice(0, -5);
+        const tail = token.slice(-5).replace(/[li]/g, '1').replace(/o/g, '0');
+        return prefix + tail;
+      }
+      return token;
+    }
+
     // Build lookup maps (if a student submitted twice, later row overwrites earlier row = keeps latest!)
     const byPrimary = new Map();
+    const byIdFixed = new Map();
+    const byIdYearTail = new Map(); // tracks array to avoid ambiguous matches across colleges
     const byEmail = new Map();
     const byPhone = new Map();
     const byName = new Map();
 
     state.feedback.rows.forEach(fbRow => {
-      const pk = normKey(fbRow[fbCol]);
+      const rawToken = extractTaskToken(fbRow[fbCol]);
+      const pk = normKey(rawToken || fbRow[fbCol]);
       if (pk) byPrimary.set(pk, fbRow);
+      const fixed = normTaskFixed(rawToken);
+      if (fixed) byIdFixed.set(fixed, fbRow);
+      const yt = fixTaskTailKey(rawToken);
+      if (yt) {
+        if (!byIdYearTail.has(yt)) byIdYearTail.set(yt, []);
+        byIdYearTail.get(yt).push(fbRow);
+      }
       if (fbEmailCol) {
         const ek = normEmail(fbRow[fbEmailCol]);
         if (ek) byEmail.set(ek, fbRow);
@@ -393,10 +471,17 @@
       let matched = null;
       let matchVia = '';
 
-      const pk = normKey(attRow[attCol]);
+      const rawAttToken = extractTaskToken(attRow[attCol]);
+      const pk = normKey(rawAttToken || attRow[attCol]);
+      const attFixed = normTaskFixed(rawAttToken);
+      const attYt = fixTaskTailKey(rawAttToken);
+
       if (pk && byPrimary.has(pk)) {
         matched = byPrimary.get(pk);
         matchVia = 'Exact';
+      } else if (attFixed && byIdFixed.has(attFixed)) {
+        matched = byIdFixed.get(attFixed);
+        matchVia = 'ID Fix';
       } else if (attEmailCol && fbEmailCol) {
         const ek = normEmail(attRow[attEmailCol]);
         if (ek && byEmail.has(ek)) {
@@ -410,6 +495,10 @@
           matched = byPhone.get(ph);
           matchVia = 'Phone';
         }
+      }
+      if (!matched && attYt && byIdYearTail.has(attYt) && byIdYearTail.get(attYt).length === 1) {
+        matched = byIdYearTail.get(attYt)[0];
+        matchVia = 'ID Fix';
       }
       if (!matched && attNameCol && fbNameCol) {
         const nk = normKey(attRow[attNameCol]);
@@ -482,14 +571,63 @@
     renderStatsAndTable();
   }
 
+  function isOldFeedbackColumn(header) {
+    return /\bfeedback\b/i.test(String(header ?? '').trim());
+  }
+
+  function isHiddenAttendanceColumn(header) {
+    const h = String(header ?? '').trim();
+    if (!h) return false;
+    // Never hide summary/total/count/identity columns like "Total Days", "Present Days", "Attendance"
+    if (/total|present|absent|count|percent|%|avg|average|rating|score|roll|name|email|phone|mobile|id\b|s\.?\s*no|sr\.?\s*no/i.test(h)) {
+      return false;
+    }
+    const monthNames = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*';
+    // e.g. "08-Dec-26", "08-Dec-2026", "8 Dec 26", "Dec 8", "Dec-08-26"
+    if (new RegExp(`^\\d{1,2}[\\s\\-/.]+${monthNames}(?:[\\s\\-/.]+\\d{2,4})?$`, 'i').test(h)) return true;
+    if (new RegExp(`^${monthNames}[\\s\\-/.]+\\d{1,2}(?:[\\s\\-/.]+\\d{2,4})?$`, 'i').test(h)) return true;
+    // e.g. "08/12/2026", "08-12-26", "2026-12-08", "08/12"
+    if (/^\d{1,4}[\-/.]\d{1,2}(?:[\-/.]\d{1,4})?$/.test(h)) return true;
+    // e.g. "Day 1", "Day-2", "D1", "Session 3", "Mon", "Tuesday"
+    if (/^(?:day|session|class|lec|lecture)[\s\-_]*\d+$/i.test(h)) return true;
+    if (/^d\d{1,2}$/i.test(h)) return true;
+    if (/^(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day)?$/i.test(h)) return true;
+    // Excel serial date numbers (e.g. 46364 for Dec 2026)
+    if (/^\d{5}$/.test(h)) {
+      const n = Number(h);
+      if (n >= 40000 && n <= 60000) return true;
+    }
+    return false;
+  }
+
+  function getVisibleAttendanceHeaders() {
+    const hideDates = Boolean(document.getElementById('fmHideDateCols')?.checked);
+    const all = state.attendance.headers;
+    const kept = all.filter(h => {
+      if (isOldFeedbackColumn(h)) return false;
+      if (hideDates && isHiddenAttendanceColumn(h)) return false;
+      return true;
+    });
+    return kept.length ? kept : all;
+  }
+
+  function updateHideDatesLabel() {
+    const label = document.getElementById('fmHideDateColsLabel');
+    if (!label) return;
+    const dateCount = state.attendance.headers.filter(isHiddenAttendanceColumn).length;
+    label.textContent = dateCount > 0
+      ? `Hide date / day columns (${dateCount} detected)`
+      : 'Hide date / day columns';
+  }
+
   function renderStatsAndTable() {
-    const newColName = (document.getElementById('fmNewColName')?.value || 'Feedback Rating').trim() || 'Feedback Rating';
+    const newColName = (document.getElementById('fmNewColName')?.value || 'Feedback').trim() || 'Feedback';
     const total = state.merged.length;
     const matched = state.merged.filter(r => r.status === 'matched').length;
     const missing = total - matched;
     const numeric = state.merged.map(r => r.ratingNum).filter(n => typeof n === 'number' && !isNaN(n));
     const avg = numeric.length ? (numeric.reduce((a, b) => a + b, 0) / numeric.length).toFixed(2) : '—';
-    const scale = document.getElementById('fmRatingScale')?.value || '5';
+    const scale = document.getElementById('fmRatingScale')?.value || 'raw';
     const avgDisplay = numeric.length ? (scale === 'raw' ? avg : `${avg}/${scale}`) : '—';
 
     const setStat = (id, v) => {
@@ -505,7 +643,8 @@
     const tbody = document.getElementById('fmResultBody');
     if (!thead || !tbody) return;
 
-    const headers = state.attendance.headers;
+    updateHideDatesLabel();
+    const headers = getVisibleAttendanceHeaders();
     thead.innerHTML = '';
     const hr = document.createElement('tr');
     const snoTh = document.createElement('th');
@@ -635,11 +774,12 @@
 
   function copyFullTable() {
     if (!state.merged.length) return;
-    const newColName = (document.getElementById('fmNewColName')?.value || 'Feedback Rating').trim() || 'Feedback Rating';
-    const headers = [...state.attendance.headers, newColName];
+    const newColName = (document.getElementById('fmNewColName')?.value || 'Feedback').trim() || 'Feedback';
+    const attHeaders = getVisibleAttendanceHeaders();
+    const headers = [...attHeaders, newColName];
     const lines = [headers.join('\t')];
     state.merged.forEach(item => {
-      const vals = state.attendance.headers.map(h => String(item.attRow[h] ?? '').replace(/[\t\r\n]+/g, ' '));
+      const vals = attHeaders.map(h => String(item.attRow[h] ?? '').replace(/[\t\r\n]+/g, ' '));
       vals.push(String(item.ratingFormatted ?? '').replace(/[\t\r\n]+/g, ' '));
       lines.push(vals.join('\t'));
     });
@@ -678,20 +818,31 @@
 
   function downloadCsv() {
     if (!state.merged.length) return;
-    const newColName = (document.getElementById('fmNewColName')?.value || 'Feedback Rating').trim() || 'Feedback Rating';
-    const headers = [...state.attendance.headers, newColName];
-    const lines = [headers.map(csvEscape).join(',')];
+    const newColName = (document.getElementById('fmNewColName')?.value || 'Feedback').trim() || 'Feedback';
+    const attHeaders = getVisibleAttendanceHeaders();
+    const headers = [...attHeaders, newColName];
+    const lines = [];
+    if (state.attendance.metaLines && state.attendance.metaLines.length) {
+      state.attendance.metaLines.forEach(metaRow => {
+        if (!metaRow.some(c => String(c ?? '').trim() !== '')) {
+          lines.push('');
+        } else {
+          lines.push(metaRow.map(csvEscape).join(','));
+        }
+      });
+    }
+    lines.push(headers.map(csvEscape).join(','));
     state.merged.forEach(item => {
-      const vals = state.attendance.headers.map(h => csvEscape(item.attRow[h] ?? ''));
+      const vals = attHeaders.map(h => csvEscape(item.attRow[h] ?? ''));
       vals.push(csvEscape(item.ratingFormatted ?? ''));
       lines.push(vals.join(','));
     });
     const numeric = state.merged.map(r => r.ratingNum).filter(n => typeof n === 'number' && !isNaN(n));
     if (numeric.length) {
-      const scale = document.getElementById('fmRatingScale')?.value || '5';
+      const scale = document.getElementById('fmRatingScale')?.value || 'raw';
       const avg = (numeric.reduce((a, b) => a + b, 0) / numeric.length).toFixed(2);
       const avgDisplay = scale === 'raw' ? avg : `${avg}/${scale}`;
-      const footer = state.attendance.headers.map((_, i) => (i === state.attendance.headers.length - 1 ? 'Average' : ''));
+      const footer = attHeaders.map((_, i) => (i === attHeaders.length - 1 ? 'Average' : ''));
       footer.push(avgDisplay);
       lines.push(footer.map(csvEscape).join(','));
     }
@@ -707,20 +858,27 @@
       downloadCsv();
       return;
     }
-    const newColName = (document.getElementById('fmNewColName')?.value || 'Feedback Rating').trim() || 'Feedback Rating';
-    const headers = [...state.attendance.headers, newColName];
-    const aoa = [headers];
+    const newColName = (document.getElementById('fmNewColName')?.value || 'Feedback').trim() || 'Feedback';
+    const attHeaders = getVisibleAttendanceHeaders();
+    const headers = [...attHeaders, newColName];
+    const aoa = [];
+    if (state.attendance.metaLines && state.attendance.metaLines.length) {
+      state.attendance.metaLines.forEach(metaRow => {
+        aoa.push(metaRow.map(c => (c !== undefined && c !== null ? String(c) : '')));
+      });
+    }
+    aoa.push(headers);
     state.merged.forEach(item => {
-      const vals = state.attendance.headers.map(h => item.attRow[h] ?? '');
+      const vals = attHeaders.map(h => item.attRow[h] ?? '');
       vals.push(item.ratingFormatted ?? '');
       aoa.push(vals);
     });
     const numeric = state.merged.map(r => r.ratingNum).filter(n => typeof n === 'number' && !isNaN(n));
     if (numeric.length) {
-      const scale = document.getElementById('fmRatingScale')?.value || '5';
+      const scale = document.getElementById('fmRatingScale')?.value || 'raw';
       const avg = (numeric.reduce((a, b) => a + b, 0) / numeric.length).toFixed(2);
       const avgDisplay = scale === 'raw' ? avg : `${avg}/${scale}`;
-      const footer = state.attendance.headers.map((_, i) => (i === state.attendance.headers.length - 1 ? 'Average' : ''));
+      const footer = attHeaders.map((_, i) => (i === attHeaders.length - 1 ? 'Average' : ''));
       footer.push(avgDisplay);
       aoa.push(footer);
     }
@@ -755,13 +913,13 @@
 
   function loadSampleData() {
     const attSample = [
-      'Roll No\tStudent Name\tEmail\tAttendance',
-      '21A101\tAarav Sharma\taarav@college.edu\tPresent',
-      '21A102\tBhavya Reddy\tbhavya@college.edu\tPresent',
-      '21A103\tCharan Kumar\tcharan@college.edu\tPresent',
-      '21A104\tDivya Nair\tdivya@college.edu\tPresent',
-      '21A105\tEshwar Rao\teshwar@college.edu\tPresent',
-      '21A106\tFarah Khan\tfarah@college.edu\tPresent'
+      'Roll No\tStudent Name\tEmail\t08-Dec-26\t09-Dec-26\t10-Dec-26\t11-Dec-26\t12-Dec-26\tTotal Days',
+      '21A101\tAarav Sharma\taarav@college.edu\tP\tP\tP\tP\tP\t5',
+      '21A102\tBhavya Reddy\tbhavya@college.edu\tP\tP\tA\tP\tP\t4',
+      '21A103\tCharan Kumar\tcharan@college.edu\tP\tP\tP\tA\tP\t4',
+      '21A104\tDivya Nair\tdivya@college.edu\tP\tP\tP\tP\tP\t5',
+      '21A105\tEshwar Rao\teshwar@college.edu\tP\tA\tP\tP\tP\t4',
+      '21A106\tFarah Khan\tfarah@college.edu\tP\tP\tP\tP\tP\t5'
     ].join('\n');
 
     // Intentionally shuffled order with 3 rating columns (like Google Forms responses!)
@@ -789,8 +947,8 @@
   }
 
   function clearAll() {
-    state.attendance = { headers: [], rows: [], fileName: '' };
-    state.feedback = { headers: [], rows: [], fileName: '' };
+    state.attendance = { headers: [], rows: [], metaLines: [], collegeName: '', fileName: '' };
+    state.feedback = { headers: [], rows: [], metaLines: [], collegeName: '', fileName: '' };
     state.merged = [];
     state.filter = 'all';
     ['fmAttFile', 'fmFbFile', 'fmAttPaste', 'fmFbPaste'].forEach(id => {
@@ -865,7 +1023,7 @@
       if (parsed.headers.length && parsed.rows.length) {
         state[target] = { ...parsed, fileName: 'Pasted data' };
       } else {
-        state[target] = { headers: [], rows: [], fileName: '' };
+        state[target] = { headers: [], rows: [], metaLines: [], collegeName: '', fileName: '' };
       }
       updateStatusBadges();
       refreshColumnDropdowns();
@@ -900,6 +1058,9 @@
 
     const newColInp = document.getElementById('fmNewColName');
     if (newColInp) newColInp.addEventListener('input', renderStatsAndTable);
+
+    const hideDateToggle = document.getElementById('fmHideDateCols');
+    if (hideDateToggle) hideDateToggle.addEventListener('change', renderStatsAndTable);
 
     document.querySelectorAll('.fm-filter-btn').forEach(btn => {
       btn.addEventListener('click', () => {

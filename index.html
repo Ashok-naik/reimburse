@@ -934,14 +934,14 @@
           <div class="fm-field">
             <label for="fmRatingScale">Rating Format</label>
             <select id="fmRatingScale" class="clean-input">
-              <option value="5" selected>Out of 5 (e.g. 4.5/5)</option>
+              <option value="raw" selected>Number only (e.g. 4.5)</option>
+              <option value="5">Out of 5 (e.g. 4.5/5)</option>
               <option value="10">Out of 10 (e.g. 8.5/10)</option>
-              <option value="raw">Keep raw average</option>
             </select>
           </div>
           <div class="fm-field">
             <label for="fmNewColName">New Column Name</label>
-            <input type="text" id="fmNewColName" class="clean-input" value="Feedback Rating" />
+            <input type="text" id="fmNewColName" class="clean-input" value="Feedback" />
           </div>
           <div class="fm-field">
             <label for="fmMissingText">If Feedback Missing</label>
@@ -990,6 +990,10 @@
           <button type="button" class="btn btn-ghost btn-sm" id="fmCopyTableBtn">📄 Copy Full Table</button>
           <button type="button" class="btn btn-ghost btn-sm" id="fmDownloadXlsxBtn">⬇️ Download Excel (.xlsx)</button>
           <button type="button" class="btn btn-ghost btn-sm" id="fmDownloadCsvBtn">⬇️ Download CSV</button>
+          <label class="fm-hide-dates-toggle" title="Check to hide attendance date/day columns (21 Dec 2026, Day 1, etc.) for a shorter print layout">
+            <input type="checkbox" id="fmHideDateCols" />
+            <span id="fmHideDateColsLabel">Hide date / day columns</span>
+          </label>
         </div>
 
         <div class="table-responsive">
