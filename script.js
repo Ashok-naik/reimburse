@@ -8,10 +8,21 @@ function getTodayIso() {
   return `${yr}-${mo}-${day}`;
 }
 
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function getCurrentYearStr() {
+  return String(new Date().getFullYear());
+}
+function getCurrentMonthShort() {
+  return SHORT_MONTHS[new Date().getMonth()];
+}
+
+const CURRENT_YEAR = getCurrentYearStr();
+const CURRENT_MONTH = getCurrentMonthShort();
+
 const SAMPLE = {
-  year: '2026',
-  month: 'Sep',
-  noteFileNo: 'TASK/SEAP/2026/Sep/6374',
+  year: CURRENT_YEAR,
+  month: CURRENT_MONTH,
+  noteFileNo: `TASK/SEAP/${CURRENT_YEAR}/${CURRENT_MONTH}/6374`,
   noteFileNum: '1',
   dt: getTodayIso(),
   trainerName: 'Ashok Kumar Naik Guguloth',
@@ -27,9 +38,9 @@ const SAMPLE = {
 };
 
 const SAMPLE_OUTSIDE = {
-  year: '2026',
-  month: 'Sep',
-  noteFileNo: 'TASK/SEAP/2026/Sep/6374',
+  year: CURRENT_YEAR,
+  month: CURRENT_MONTH,
+  noteFileNo: `TASK/SEAP/${CURRENT_YEAR}/${CURRENT_MONTH}/6374`,
   noteFileNum: '1',
   dt: getTodayIso(),
   trainerName: 'Ashok Kumar Naik Guguloth',
@@ -98,8 +109,8 @@ function numberToWords(num) {
 function claimRefFor(empId, noteFileNum) {
   const id = (empId || document.getElementById('tableEmpIdVal')?.placeholder || document.getElementById('tableEmpId')?.placeholder || '6374').trim();
   const num = (noteFileNum !== undefined && noteFileNum !== null ? String(noteFileNum) : (document.getElementById('tableNoteFileNum')?.value || '1')).trim();
-  const yr = (document.getElementById('tableYear')?.value || '2026').trim();
-  const mo = (document.getElementById('tableMonth')?.value || 'Sep').trim();
+  const yr = (document.getElementById('tableYear')?.value || getCurrentYearStr()).trim();
+  const mo = (document.getElementById('tableMonth')?.value || getCurrentMonthShort()).trim();
   const base = 'TASK/SEAP/' + yr + '/' + mo + '/' + (id || '6374');
   return num ? base + ' / Note file No: ' + num : base;
 }
@@ -173,9 +184,9 @@ function updateSummary() {
   if (pdfNoteNum) pdfNoteNum.textContent = noteNumVal || '1';
 
   const pdfYr = document.getElementById('pdfYear');
-  if (pdfYr) pdfYr.textContent = (document.getElementById('tableYear')?.value || '2026').trim();
+  if (pdfYr) pdfYr.textContent = (document.getElementById('tableYear')?.value || getCurrentYearStr()).trim();
   const pdfMo = document.getElementById('pdfMonth');
-  if (pdfMo) pdfMo.textContent = (document.getElementById('tableMonth')?.value || 'Sep').trim();
+  if (pdfMo) pdfMo.textContent = (document.getElementById('tableMonth')?.value || getCurrentMonthShort()).trim();
 
   const dtVal = document.getElementById('tableDt')?.value || document.getElementById('dt')?.value || SAMPLE.dt;
   const dtDisplay = document.getElementById('dtDisplay');
@@ -859,8 +870,8 @@ function loadSample() {
 
   // Set visible table inputs
   const map = {
-    tableYear: SAMPLE.year || '2026',
-    tableMonth: SAMPLE.month || 'Sep',
+    tableYear: SAMPLE.year || getCurrentYearStr(),
+    tableMonth: SAMPLE.month || getCurrentMonthShort(),
     tableEmpId: SAMPLE.empId,
     tableEmpIdVal: SAMPLE.empId,
     tableNoteFileNum: SAMPLE.noteFileNum || '1',
@@ -1041,8 +1052,8 @@ async function generatePDF(options = {}) {
     if (el) el.textContent = txt;
   };
 
-  const yr = (document.getElementById('tableYear')?.value || '2026').trim();
-  const mo = (document.getElementById('tableMonth')?.value || 'Sep').trim();
+  const yr = (document.getElementById('tableYear')?.value || getCurrentYearStr()).trim();
+  const mo = (document.getElementById('tableMonth')?.value || getCurrentMonthShort()).trim();
   setTxt('pdfYear', yr);
   setTxt('pdfMonth', mo);
   setTxt('pdfTrainer', trainerName);
@@ -1260,8 +1271,8 @@ function onEmpIdChange(val) {
   if (tableEmpIdVal && tableEmpIdVal.value !== clean) tableEmpIdVal.value = clean;
   if (hiddenEmpId) hiddenEmpId.value = clean;
 
-  const yr = (document.getElementById('tableYear')?.value || '2026').trim();
-  const mo = (document.getElementById('tableMonth')?.value || 'Sep').trim();
+  const yr = (document.getElementById('tableYear')?.value || getCurrentYearStr()).trim();
+  const mo = (document.getElementById('tableMonth')?.value || getCurrentMonthShort()).trim();
   const empVal = clean || document.getElementById('tableEmpIdVal')?.placeholder || '6374';
   const newNote = 'TASK/SEAP/' + yr + '/' + mo + '/' + empVal;
   const tableNote = document.getElementById('tableNoteNo');
@@ -1277,8 +1288,8 @@ const tableYear = document.getElementById('tableYear');
 const tableMonth = document.getElementById('tableMonth');
 function onYearMonthChange() {
   const cleanEmp = (document.getElementById('tableEmpIdVal')?.value || document.getElementById('tableEmpIdVal')?.placeholder || '6374').trim();
-  const yr = (tableYear?.value || '2026').trim();
-  const mo = (tableMonth?.value || 'Sep').trim();
+  const yr = (tableYear?.value || getCurrentYearStr()).trim();
+  const mo = (tableMonth?.value || getCurrentMonthShort()).trim();
   const newNote = 'TASK/SEAP/' + yr + '/' + mo + '/' + cleanEmp;
   const tableNote = document.getElementById('tableNoteNo');
   if (tableNote) tableNote.value = newNote;
@@ -1464,6 +1475,38 @@ function initAllDateInputsToCurrent() {
   // 3. Header text date display
   const dtDisplay = document.getElementById('dtDisplay');
   if (dtDisplay) dtDisplay.textContent = fmtDate(todayIso);
+
+  // 4. Default Year & Month token inputs (Within-City & Outside-City) to current year/month
+  const curYr = getCurrentYearStr();
+  const curMo = getCurrentMonthShort();
+  ['tableYear', 'outsideTableYear'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.placeholder = curYr;
+      el.value = curYr;
+    }
+  });
+  ['tableMonth', 'outsideTableMonth'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.placeholder = curMo;
+      el.value = curMo;
+    }
+  });
+  const empVal = (document.getElementById('tableEmpIdVal')?.value || document.getElementById('tableEmpIdVal')?.placeholder || '6374').trim();
+  const curNote = `TASK/SEAP/${curYr}/${curMo}/${empVal}`;
+  ['tableNoteNo', 'noteFileNo', 'outsideTableNoteNo'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = curNote;
+  });
+  const pdfYr = document.getElementById('pdfYear');
+  if (pdfYr) pdfYr.textContent = curYr;
+  const pdfMo = document.getElementById('pdfMonth');
+  if (pdfMo) pdfMo.textContent = curMo;
+  const pdfOutYr = document.getElementById('pdfOutsideYear');
+  if (pdfOutYr) pdfOutYr.textContent = curYr;
+  const pdfOutMo = document.getElementById('pdfOutsideMonth');
+  if (pdfOutMo) pdfOutMo.textContent = curMo;
 }
 initAllDateInputsToCurrent();
 
@@ -1936,8 +1979,8 @@ function updateOutsideSummary() {
 
   const empId = (document.getElementById('outsideTableEmpIdVal')?.value || document.getElementById('outsideTableEmpId')?.placeholder || '6374').trim();
   const noteNum = (document.getElementById('outsideTableNoteFileNum')?.value || '1').trim();
-  const yr = (document.getElementById('outsideTableYear')?.value || '2026').trim();
-  const mo = (document.getElementById('outsideTableMonth')?.value || 'Sep').trim();
+  const yr = (document.getElementById('outsideTableYear')?.value || getCurrentYearStr()).trim();
+  const mo = (document.getElementById('outsideTableMonth')?.value || getCurrentMonthShort()).trim();
   const ref = `TASK/SEAP/${yr}/${mo}/${empId} / Note file No: ${noteNum}`;
 
   const claimRefEl = document.getElementById('outsideClaimRef');
@@ -1971,8 +2014,8 @@ function loadOutsideSample() {
   SAMPLE_OUTSIDE.travelDate = today;
 
   const map = {
-    outsideTableYear: SAMPLE_OUTSIDE.year || '2026',
-    outsideTableMonth: SAMPLE_OUTSIDE.month || 'Sep',
+    outsideTableYear: SAMPLE_OUTSIDE.year || getCurrentYearStr(),
+    outsideTableMonth: SAMPLE_OUTSIDE.month || getCurrentMonthShort(),
     outsideTableEmpId: SAMPLE_OUTSIDE.empId,
     outsideTableEmpIdVal: SAMPLE_OUTSIDE.empId,
     outsideTableNoteFileNum: SAMPLE_OUTSIDE.noteFileNum || '1',
@@ -2132,8 +2175,8 @@ function syncOutsidePdfTravelTable() {
   // Also sync PDF metadata fields
   const trainer = document.getElementById('outsideTableTrainer')?.value || document.getElementById('outsideTableTrainer')?.placeholder || '';
   const empId = document.getElementById('outsideTableEmpIdVal')?.value || document.getElementById('outsideTableEmpIdVal')?.placeholder || '';
-  const yr = document.getElementById('outsideTableYear')?.value || '2026';
-  const mo = document.getElementById('outsideTableMonth')?.value || 'Sep';
+  const yr = document.getElementById('outsideTableYear')?.value || getCurrentYearStr();
+  const mo = document.getElementById('outsideTableMonth')?.value || getCurrentMonthShort();
   const noteNum = document.getElementById('outsideTableNoteFileNum')?.value || '1';
   const dtVal = document.getElementById('outsideTableDt')?.value || getTodayIso();
   const designation = document.getElementById('outsideTableDesignation')?.value || document.getElementById('outsideTableDesignation')?.placeholder || '';
@@ -2432,7 +2475,9 @@ function submitOutside() {
   const noteNum = (document.getElementById('outsideTableNoteFileNum')?.value || '1').trim();
   const total = document.getElementById('outsideAmount')?.value || 0;
 
-  const ref = `TASK/SEAP/2026/Sep/${empId || '6374'} / Note file No: ${noteNum || '1'}`;
+  const yr = (document.getElementById('outsideTableYear')?.value || getCurrentYearStr()).trim();
+  const mo = (document.getElementById('outsideTableMonth')?.value || getCurrentMonthShort()).trim();
+  const ref = `TASK/SEAP/${yr}/${mo}/${empId || '6374'} / Note file No: ${noteNum || '1'}`;
   const modalRef = document.getElementById('modalRef');
   const modalMsg = document.getElementById('modalMsg');
   if (modalRef) modalRef.textContent = ref;
