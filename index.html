@@ -946,9 +946,9 @@
           <div class="fm-field">
             <label for="fmMissingText">If Feedback Missing</label>
             <select id="fmMissingText" class="clean-input">
-              <option value="Not Submitted" selected>Not Submitted</option>
+              <option value="" selected>Leave blank (empty)</option>
+              <option value="Not Submitted">Not Submitted</option>
               <option value="N/A">N/A</option>
-              <option value="">Leave blank</option>
             </select>
           </div>
           <div class="fm-field fm-field-wide">
@@ -988,6 +988,7 @@
         <div class="fm-actions-bar">
           <button type="button" class="btn btn-primary btn-sm" id="fmCopyRatingsBtn">📋 Copy Rating Column (Ctrl+V)</button>
           <button type="button" class="btn btn-ghost btn-sm" id="fmCopyTableBtn">📄 Copy Full Table</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="fmDownloadPdfBtn">📕 Download PDF</button>
           <button type="button" class="btn btn-ghost btn-sm" id="fmDownloadXlsxBtn">⬇️ Download Excel (.xlsx)</button>
           <button type="button" class="btn btn-ghost btn-sm" id="fmDownloadCsvBtn">⬇️ Download CSV</button>
           <label class="fm-hide-dates-toggle" title="Check to hide attendance date/day columns (21 Dec 2026, Day 1, etc.) for a shorter print layout">
@@ -996,11 +997,17 @@
           </label>
         </div>
 
+        <div id="fmCourseDetailsBox" class="fm-course-details" hidden>
+          <div class="fm-course-details-title">COURSE DETAILS</div>
+          <div id="fmCourseDetailsGrid" class="fm-course-details-grid"></div>
+        </div>
+
+        <div id="fmAttendanceSectionTitle" class="fm-attendance-section-title" hidden>ATTENDANCE</div>
+
         <div class="table-responsive">
           <table class="fm-table" id="fmResultTable">
             <thead id="fmResultHead"></thead>
             <tbody id="fmResultBody"></tbody>
-            <tfoot id="fmResultFoot"></tfoot>
           </table>
         </div>
       </section>

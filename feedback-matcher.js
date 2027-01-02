@@ -233,12 +233,15 @@
   }
 
   function detectRatingColumns(fbHeaders, fbRows) {
-    const excludePattern = /\b(timestamp|date|time|commencement|completion|s\.?\s*no\.?|sr\.?\s*no\.?|roll|hall\s*ticket|ht\s*no|reg(istration)?|user\s*id|student\s*id|id|e-?mail|phone|mobile|contact|whatsapp|full\s*name|student\s*name|participant|candidate|institution|college|department|dept|branch|year|graduation|sem|semester|section|gender|age|pin|district|city|address|trainer|instructor|program|course\s*title|comment|recommendation|suggestion|remark|note)\b/i;
+    const excludePattern = /\b(timestamp|date|time|commencement|completion|s\.?\s*no\.?|sr\.?\s*no\.?|roll|hall\s*ticket|ht\s*no|reg(istration)?|user\s*id|student\s*id|e-?mail|phone|mobile|contact|whatsapp|full\s*name|student\s*name|participant|candidate|institution|college|department|dept|branch|year|graduation|sem|semester|section|gender|age|pin|district|city|address|trainer\s*\/?\s*instructor|instructor|training\s*program|course\s*title|comment|recommendation|suggestion|remark|note)\b/i;
     const includePattern = /rat(ing|e)|score|star|out\s*of\s*\d+|experience|satisf|content|organization|clarity|delivery|instructional|expertise|engagement|interaction|knowledge|communicat|practical|useful|quality|overall|feedback/i;
 
     const detected = [];
     fbHeaders.forEach(h => {
-      if (excludePattern.test(h.trim())) return;
+      const trimmed = h.trim();
+      // Skip explicit non-rating metadata columns (unless header explicitly asks for a rating/score)
+      if (/^(id|s\.?\s*no\.?|sr\.?\s*no\.?)$/i.test(trimmed)) return;
+      if (excludePattern.test(trimmed) && !/\b(rat(ing|e)|score|stars?)\b/i.test(trimmed)) return;
 
       const vals = fbRows.map(r => String(r[h] ?? '').trim()).filter(Boolean);
       if (!vals.length) return;
@@ -395,7 +398,7 @@
     const fbCol = document.getElementById('fmFbMatchCol')?.value || state.feedback.headers[0] || '';
     const ratingCols = getSelectedRatingCols();
     const scale = document.getElementById('fmRatingScale')?.value || 'raw';
-    const missingText = document.getElementById('fmMissingText')?.value ?? 'Not Submitted';
+    const missingText = document.getElementById('fmMissingText')?.value ?? '';
 
     // Secondary fallback columns for higher match accuracy
     const attEmailCol = findBestHeader(state.attendance.headers, [/e-?mail/i]);
@@ -729,26 +732,94 @@
       tbody.appendChild(emptyTr);
     }
 
-    const tfoot = document.getElementById('fmResultFoot');
-    if (tfoot) {
-      tfoot.innerHTML = '';
-      if (state.merged.length) {
-        const fr = document.createElement('tr');
-        const labelTd = document.createElement('td');
-        labelTd.colSpan = headers.length + 1;
-        labelTd.style.textAlign = 'right';
-        labelTd.textContent = `Class Average (${matched} of ${total} submitted):`;
-        const valTd = document.createElement('td');
-        valTd.className = 'fm-avg-foot-cell';
-        valTd.textContent = avgDisplay;
-        const stTd = document.createElement('td');
-        stTd.textContent = '';
-        fr.appendChild(labelTd);
-        fr.appendChild(valTd);
-        fr.appendChild(stTd);
-        tfoot.appendChild(fr);
+    renderCourseDetailsPreview(avgDisplay, matched, total);
+  }
+
+  function renderCourseDetailsPreview(avgDisplay, matched, total) {
+    const box = document.getElementById('fmCourseDetailsBox');
+    const grid = document.getElementById('fmCourseDetailsGrid');
+    const secTitle = document.getElementById('fmAttendanceSectionTitle');
+    if (!box || !grid) return;
+
+    const metaRows = getCourseDetailPairs(avgDisplay, matched, total);
+    if (!metaRows.length) {
+      box.hidden = true;
+      if (secTitle) secTitle.hidden = true;
+      grid.innerHTML = '';
+      return;
+    }
+
+    grid.innerHTML = '';
+    metaRows.forEach(([k, v]) => {
+      const item = document.createElement('div');
+      item.className = 'fm-cd-item';
+      const lbl = document.createElement('span');
+      lbl.className = 'fm-cd-label';
+      lbl.textContent = k;
+      const val = document.createElement('span');
+      val.className = 'fm-cd-value';
+      val.textContent = v;
+      item.appendChild(lbl);
+      item.appendChild(val);
+      grid.appendChild(item);
+    });
+    box.hidden = false;
+    if (secTitle) secTitle.hidden = false;
+  }
+
+  function getCourseDetailPairs(avgDisplay, matched, total) {
+    const pairs = [];
+    const meta = state.attendance.metaLines || [];
+    meta.forEach(r => {
+      const k = String(r[0] ?? '').trim();
+      const v = String(r[1] ?? '').trim();
+      if (!k) return;
+      if (/^(course\s*details|attendance)$/i.test(k)) return;
+      if (v !== '') pairs.push([k, v]);
+    });
+    if (pairs.length && matched > 0 && avgDisplay && avgDisplay !== '—') {
+      if (!pairs.some(([k]) => /^average\s*feedback$/i.test(k))) {
+        pairs.push(['Average Feedback', `${avgDisplay} (${matched}/${total} submitted)`]);
       }
     }
+    return pairs;
+  }
+
+  function buildTaskFormattedMetaRows() {
+    const meta = state.attendance.metaLines || [];
+    if (!meta.length) return [];
+
+    // Copy metadata lines verbatim, keeping exact spacing ("COURSE DETAILS" ... blank ... "ATTENDANCE" ... blank)
+    const numeric = state.merged.map(r => r.ratingNum).filter(n => typeof n === 'number' && !isNaN(n));
+    const scale = document.getElementById('fmRatingScale')?.value || 'raw';
+    const avg = numeric.length ? (numeric.reduce((a, b) => a + b, 0) / numeric.length).toFixed(2) : '';
+    const avgDisplay = avg ? (scale === 'raw' ? avg : `${avg}/${scale}`) : '';
+
+    const out = [];
+    let insertedAvg = false;
+    meta.forEach(row => {
+      const nonEmpty = row.filter(c => String(c ?? '').trim() !== '');
+      if (!nonEmpty.length) {
+        out.push([]);
+        return;
+      }
+      // Insert "Average Feedback" right before the "ATTENDANCE" section marker so the metadata stays together
+      if (!insertedAvg && avgDisplay && nonEmpty.length === 1 && /^attendance$/i.test(String(nonEmpty[0]).trim())) {
+        // Place before any blank line preceding "ATTENDANCE"
+        if (out.length && out[out.length - 1].length === 0) {
+          out.splice(out.length - 1, 0, ['Average Feedback', avgDisplay]);
+        } else {
+          out.push(['Average Feedback', avgDisplay]);
+        }
+        insertedAvg = true;
+      }
+      // Trim trailing empty cells (SheetJS pads rows to max width)
+      const trimmedRow = row.map(c => (c !== undefined && c !== null ? String(c) : ''));
+      while (trimmedRow.length > 0 && trimmedRow[trimmedRow.length - 1].trim() === '') trimmedRow.pop();
+      out.push(trimmedRow);
+    });
+
+    return out;
   }
 
   /* ---------- Toast Feedback ---------- */
@@ -777,13 +848,20 @@
     const newColName = (document.getElementById('fmNewColName')?.value || 'Feedback').trim() || 'Feedback';
     const attHeaders = getVisibleAttendanceHeaders();
     const headers = [...attHeaders, newColName];
-    const lines = [headers.join('\t')];
+    const lines = [];
+    const formattedMeta = buildTaskFormattedMetaRows();
+    if (formattedMeta.length) {
+      formattedMeta.forEach(metaRow => {
+        lines.push(metaRow.map(c => String(c ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t'));
+      });
+    }
+    lines.push(headers.join('\t'));
     state.merged.forEach(item => {
       const vals = attHeaders.map(h => String(item.attRow[h] ?? '').replace(/[\t\r\n]+/g, ' '));
       vals.push(String(item.ratingFormatted ?? '').replace(/[\t\r\n]+/g, ' '));
       lines.push(vals.join('\t'));
     });
-    copyText(lines.join('\n'), `Copied full merged table (${state.merged.length} rows)! Paste into Excel, Google Sheets, or Word.`);
+    copyText(lines.join('\n'), `Copied full merged sheet (${state.merged.length} rows)! Paste into Excel, Google Sheets, or Word.`);
   }
 
   function copyText(text, okMsg) {
@@ -816,15 +894,23 @@
     return s;
   }
 
+  function getExportBaseName() {
+    const col = (state.attendance.collegeName || '').trim();
+    if (!col) return 'TASK_Attendance_With_Feedback';
+    const clean = col.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
+    return `${clean}_Attendance_Feedback`;
+  }
+
   function downloadCsv() {
     if (!state.merged.length) return;
     const newColName = (document.getElementById('fmNewColName')?.value || 'Feedback').trim() || 'Feedback';
     const attHeaders = getVisibleAttendanceHeaders();
     const headers = [...attHeaders, newColName];
     const lines = [];
-    if (state.attendance.metaLines && state.attendance.metaLines.length) {
-      state.attendance.metaLines.forEach(metaRow => {
-        if (!metaRow.some(c => String(c ?? '').trim() !== '')) {
+    const formattedMeta = buildTaskFormattedMetaRows();
+    if (formattedMeta.length) {
+      formattedMeta.forEach(metaRow => {
+        if (!metaRow.length) {
           lines.push('');
         } else {
           lines.push(metaRow.map(csvEscape).join(','));
@@ -837,18 +923,10 @@
       vals.push(csvEscape(item.ratingFormatted ?? ''));
       lines.push(vals.join(','));
     });
-    const numeric = state.merged.map(r => r.ratingNum).filter(n => typeof n === 'number' && !isNaN(n));
-    if (numeric.length) {
-      const scale = document.getElementById('fmRatingScale')?.value || 'raw';
-      const avg = (numeric.reduce((a, b) => a + b, 0) / numeric.length).toFixed(2);
-      const avgDisplay = scale === 'raw' ? avg : `${avg}/${scale}`;
-      const footer = attHeaders.map((_, i) => (i === attHeaders.length - 1 ? 'Average' : ''));
-      footer.push(avgDisplay);
-      lines.push(footer.map(csvEscape).join(','));
-    }
+    const filename = getExportBaseName() + '.csv';
     const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    triggerDownload(blob, 'Attendance_With_Feedback_Ratings.csv');
-    showToast('Downloaded Attendance_With_Feedback_Ratings.csv');
+    triggerDownload(blob, filename);
+    showToast(`Downloaded ${filename}`);
   }
 
   function downloadExcel() {
@@ -862,40 +940,241 @@
     const attHeaders = getVisibleAttendanceHeaders();
     const headers = [...attHeaders, newColName];
     const aoa = [];
-    if (state.attendance.metaLines && state.attendance.metaLines.length) {
-      state.attendance.metaLines.forEach(metaRow => {
-        aoa.push(metaRow.map(c => (c !== undefined && c !== null ? String(c) : '')));
-      });
+    const formattedMeta = buildTaskFormattedMetaRows();
+    if (formattedMeta.length) {
+      formattedMeta.forEach(metaRow => aoa.push(metaRow));
     }
     aoa.push(headers);
     state.merged.forEach(item => {
-      const vals = attHeaders.map(h => item.attRow[h] ?? '');
-      vals.push(item.ratingFormatted ?? '');
+      const vals = attHeaders.map(h => {
+        const v = item.attRow[h] ?? '';
+        if (/year/i.test(h) && /^\d{4}$/.test(String(v).trim())) return Number(v);
+        return v;
+      });
+      const rVal = item.ratingFormatted ?? '';
+      vals.push(rVal !== '' && /^\d+(?:\.\d+)?$/.test(String(rVal).trim()) ? Number(rVal) : rVal);
       aoa.push(vals);
     });
-    const numeric = state.merged.map(r => r.ratingNum).filter(n => typeof n === 'number' && !isNaN(n));
-    if (numeric.length) {
-      const scale = document.getElementById('fmRatingScale')?.value || 'raw';
-      const avg = (numeric.reduce((a, b) => a + b, 0) / numeric.length).toFixed(2);
-      const avgDisplay = scale === 'raw' ? avg : `${avg}/${scale}`;
-      const footer = attHeaders.map((_, i) => (i === attHeaders.length - 1 ? 'Average' : ''));
-      footer.push(avgDisplay);
-      aoa.push(footer);
-    }
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    // Auto-size columns reasonably
-    ws['!cols'] = headers.map((h, i) => {
-      let maxLen = String(h).length;
-      aoa.slice(1).forEach(r => {
+    // Auto-size columns cleanly across all rows including COURSE DETAILS and headers
+    const totalCols = Math.max(headers.length, ...aoa.map(r => r.length));
+    const colWidths = [];
+    for (let i = 0; i < totalCols; i++) {
+      let maxLen = String(headers[i] ?? '').length;
+      aoa.forEach(r => {
         const len = String(r[i] ?? '').length;
         if (len > maxLen) maxLen = len;
       });
-      return { wch: Math.min(40, Math.max(12, maxLen + 3)) };
-    });
-    XLSX.utils.book_append_sheet(wb, ws, 'Attendance + Feedback');
-    XLSX.writeFile(wb, 'Attendance_With_Feedback_Ratings.xlsx');
-    showToast('Downloaded Attendance_With_Feedback_Ratings.xlsx');
+      colWidths.push({ wch: Math.min(44, Math.max(12, maxLen + 3)) });
+    }
+    ws['!cols'] = colWidths;
+    const filename = getExportBaseName() + '.xlsx';
+    XLSX.utils.book_append_sheet(wb, ws, 'Attendance');
+    XLSX.writeFile(wb, filename);
+    showToast(`Downloaded ${filename}`);
+  }
+
+  async function downloadPdf() {
+    if (!state.merged.length) return;
+    if (typeof html2pdf === 'undefined') {
+      showToast('PDF library not loaded — opening print dialog.', true);
+      window.print();
+      return;
+    }
+
+    const btn = document.getElementById('fmDownloadPdfBtn');
+    const origText = btn ? btn.textContent : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Generating PDF...';
+    }
+
+    try {
+      const newColName = (document.getElementById('fmNewColName')?.value || 'Feedback').trim() || 'Feedback';
+      const attHeaders = getVisibleAttendanceHeaders();
+      const headers = [...attHeaders, newColName];
+      // Always keep A4 Portrait layout; compact font & margins dynamically when more day columns exist
+      const colCount = headers.length;
+      const isCompact = colCount >= 10;
+      const isVeryCompact = colCount >= 12;
+      const bodyFontSize = colCount >= 13 ? 5.3 : (isVeryCompact ? 5.9 : (isCompact ? 6.4 : 7.2));
+      const headFontSize = colCount >= 13 ? 5.3 : (isVeryCompact ? 5.9 : (isCompact ? 6.3 : 7.2));
+      const cellPadX = isCompact ? 1.4 : 2.2;
+      const textInset = isCompact ? 0.8 : 1.2;
+      const lineStep = bodyFontSize * 0.42;
+
+      const dummy = document.createElement('div');
+      const w = html2pdf().set({
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      }).from(dummy);
+      await w.toPdf();
+      const pdf = await w.get('pdf');
+
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const marginX = isCompact ? 6 : 8;
+      const marginTop = 10;
+      const marginBottom = 10;
+      const usableW = pageW - marginX * 2;
+
+      let y = marginTop;
+
+      // 1. COURSE DETAILS block (only original TASK metadata — omit Average Feedback row in PDF)
+      const metaPairs = getCourseDetailPairs('', 0, state.merged.length)
+        .filter(([k]) => !/^average\s*feedback$/i.test(k));
+
+      if (metaPairs.length) {
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(9.5);
+        pdf.setTextColor(0, 0, 0);
+        pdf.text('COURSE DETAILS', marginX, y + 3.5);
+        y += 6.2;
+
+        const labelW = 68; // fits "Students who attended at least one session" cleanly on 1 line
+        const valW = usableW - labelW;
+        pdf.setFontSize(8.5);
+
+        metaPairs.forEach(([k, v]) => {
+          pdf.setFont('helvetica', 'normal');
+          pdf.setTextColor(0, 0, 0);
+          const cleanVal = String(v).replace(/\s*\(\d+\/\d+\s*submitted\)\s*$/i, '');
+          const valLines = pdf.splitTextToSize(cleanVal, valW);
+          const rowH = Math.max(4.6, valLines.length * 3.8 + 0.8);
+
+          if (y + rowH > pageH - marginBottom) {
+            pdf.addPage();
+            y = marginTop;
+          }
+
+          pdf.text(String(k), marginX, y + 3.3);
+          pdf.text(valLines, marginX + labelW, y + 3.3);
+          y += rowH;
+        });
+
+        y += 5;
+      }
+
+      // 2. ATTENDANCE Heading
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(9.5);
+      pdf.setTextColor(0, 0, 0);
+      pdf.text('ATTENDANCE', marginX, y + 3.5);
+      y += 6;
+
+      // 3. Calculate proportional column widths summing exactly to usableW (prevents any text clipping!)
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(bodyFontSize);
+      const weights = headers.map((h, colIdx) => {
+        const isFeedback = colIdx === headers.length - 1;
+        if (isFeedback) return isCompact ? 15 : 18;
+        if (/^name$/i.test(h) || /student\s*name/i.test(h)) return isVeryCompact ? 38 : (isCompact ? 42 : 46);
+        if (/task\s*reg/i.test(h) || /registration\s*id/i.test(h) || /user\s*id/i.test(h)) return isCompact ? 24 : 27;
+        if (/^branch$/i.test(h)) return isCompact ? 12 : 14;
+        if (/year\s*of\s*grad/i.test(h)) return isCompact ? 14 : 18;
+        if (isHiddenAttendanceColumn(h)) return isVeryCompact ? 14 : (isCompact ? 15 : 18);
+        if (/email/i.test(h)) return isCompact ? 28 : 36;
+        // Fallback based on max text width in header/sample rows
+        let maxW = pdf.getTextWidth(String(h)) + 3;
+        state.merged.slice(0, 30).forEach(item => {
+          const v = String(item.attRow[h] ?? '');
+          const tw = pdf.getTextWidth(v) + 3;
+          if (tw > maxW) maxW = tw;
+        });
+        return Math.min(40, Math.max(12, maxW));
+      });
+
+      const totalWeight = weights.reduce((a, b) => a + b, 0);
+      const colWidths = weights.map(wt => (wt / totalWeight) * usableW);
+
+      const isCenteredCol = (h, colIdx) => {
+        if (colIdx === headers.length - 1) return true;
+        return /^(branch|year|roll|s\.?\s*no)/i.test(h) || isHiddenAttendanceColumn(h);
+      };
+
+      const drawHeaderRow = () => {
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(headFontSize);
+        pdf.setDrawColor(40, 40, 40);
+        pdf.setLineWidth(0.2);
+
+        const wrapped = headers.map((h, i) => pdf.splitTextToSize(String(h), Math.max(4, colWidths[i] - cellPadX)));
+        const maxLines = Math.max(1, ...wrapped.map(lines => lines.length));
+        const headerH = Math.max(5.8, maxLines * lineStep + 2.2);
+
+        let x = marginX;
+        headers.forEach((h, i) => {
+          pdf.setFillColor(241, 245, 249);
+          pdf.rect(x, y, colWidths[i], headerH, 'FD');
+          pdf.setTextColor(0, 0, 0);
+          const lines = wrapped[i];
+          const textStartY = y + (headerH - lines.length * lineStep) / 2 + lineStep * 0.78;
+          if (isCenteredCol(h, i)) {
+            pdf.text(lines, x + colWidths[i] / 2, textStartY, { align: 'center' });
+          } else {
+            pdf.text(lines, x + textInset, textStartY);
+          }
+          x += colWidths[i];
+        });
+        y += headerH;
+      };
+
+      drawHeaderRow();
+
+      // 4. Draw all student rows cleanly across pages (NO Average row at bottom!)
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(bodyFontSize);
+      pdf.setDrawColor(50, 50, 50);
+      pdf.setLineWidth(0.2);
+
+      state.merged.forEach(item => {
+        const vals = attHeaders.map(h => String(item.attRow[h] ?? '').trim());
+        vals.push(String(item.ratingFormatted ?? '').trim());
+
+        const wrapped = vals.map((v, i) => pdf.splitTextToSize(v, Math.max(4, colWidths[i] - cellPadX)));
+        const maxLines = Math.max(1, ...wrapped.map(lines => lines.length));
+        const rowH = Math.max(isCompact ? 4.8 : 5.2, maxLines * lineStep + 1.8);
+
+        if (y + rowH > pageH - marginBottom) {
+          pdf.addPage();
+          y = marginTop;
+          drawHeaderRow();
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(bodyFontSize);
+          pdf.setDrawColor(50, 50, 50);
+          pdf.setLineWidth(0.2);
+        }
+
+        let x = marginX;
+        vals.forEach((_, i) => {
+          pdf.rect(x, y, colWidths[i], rowH, 'S');
+          const lines = wrapped[i];
+          if (lines.length && lines[0] !== '') {
+            const textStartY = y + (rowH - lines.length * lineStep) / 2 + lineStep * 0.78;
+            pdf.setTextColor(0, 0, 0);
+            if (isCenteredCol(headers[i], i)) {
+              pdf.text(lines, x + colWidths[i] / 2, textStartY, { align: 'center' });
+            } else {
+              pdf.text(lines, x + textInset, textStartY);
+            }
+          }
+          x += colWidths[i];
+        });
+        y += rowH;
+      });
+
+      const filename = getExportBaseName() + '.pdf';
+      pdf.save(filename);
+      showToast(`Downloaded ${filename}`);
+    } catch (err) {
+      console.error('Attendance PDF export error:', err);
+      showToast('Could not generate PDF: ' + err.message, true);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
   }
 
   function triggerDownload(blob, filename) {
@@ -1074,6 +1353,7 @@
     document.getElementById('fmClearBtn')?.addEventListener('click', clearAll);
     document.getElementById('fmCopyRatingsBtn')?.addEventListener('click', copyRatingColumn);
     document.getElementById('fmCopyTableBtn')?.addEventListener('click', copyFullTable);
+    document.getElementById('fmDownloadPdfBtn')?.addEventListener('click', downloadPdf);
     document.getElementById('fmDownloadXlsxBtn')?.addEventListener('click', downloadExcel);
     document.getElementById('fmDownloadCsvBtn')?.addEventListener('click', downloadCsv);
 

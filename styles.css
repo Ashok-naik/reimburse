@@ -2211,6 +2211,53 @@ body {
 .fm-actions-bar .btn {
   width: auto !important;
 }
+.fm-course-details {
+  border: 1px solid #d7e1eb;
+  border-radius: 12px;
+  background: #f8fbff;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.fm-course-details-title,
+.fm-attendance-section-title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--navy-dark);
+  margin: 0 0 8px;
+}
+.fm-attendance-section-title {
+  margin: 6px 2px 8px;
+}
+.fm-course-details-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 16px;
+  font-size: 12.5px;
+}
+.fm-cd-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.fm-cd-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.fm-cd-value {
+  color: #0f2942;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 960px) {
+  .fm-course-details-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .fm-course-details-grid { grid-template-columns: 1fr; }
+}
 .fm-hide-dates-toggle {
   display: inline-flex;
   align-items: center;
